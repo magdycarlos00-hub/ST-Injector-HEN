@@ -1,0 +1,79 @@
+# Copyright (C) 2026 ItsJokerZz
+#
+# This program is free software; you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3, or (at your option) any
+# later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; see the file COPYING. If not, see
+# <http://www.gnu.org/licenses/>.
+
+name: Question or help
+description: Ask how to use nexHEN or understand a feature.
+title: "[Question] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this for usage questions or help understanding nexHEN. If something is broken, use **Bug report** instead. For private account or console details, do not post them here.
+
+  - type: dropdown
+    id: topic
+    attributes:
+      label: What is your question about?
+      options:
+        - Installing or starting nexHEN
+        - Toolbox or settings
+        - Home screen or folders
+        - Payloads or plugins
+        - Cheats
+        - Package installer
+        - Services or networking
+        - Game overlay
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: What would you like to know?
+      description: Include what you are trying to do and where you got stuck.
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried so far?
+      description: Include steps, any message shown, and what happened.
+
+  - type: dropdown
+    id: console
+    attributes:
+      label: Console
+      options:
+        - PS4
+        - PS5
+        - Not relevant
+
+  - type: input
+    id: firmware
+    attributes:
+      label: System software and nexHEN version (if relevant)
+      placeholder: e.g. PS5 10.01, nexHEN v1.05 build 29
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked the README and searched existing issues for an answer.
+          required: true

@@ -1,0 +1,46 @@
+version = 1
+
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 ItsJokerZz"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = [
+    "source/PS4/bootstrapper/source/bin_x86_64.x",
+    "source/PS4/bootstrapper/source/bootstrap_bin_xz.c",
+    "source/bootstrapper/headers/elf_exec.h",
+    "source/common/headers/log.h",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2025 John Törnblom"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = [
+    "source/daemon/source/fan.cpp",
+    "source/daemon/source/http.cpp",
+    "source/shellui/folders/headers/folders.h",
+    "source/shellui/hbc/headers/hbc.h",
+    "source/shellui/hbc/source/buffer.cpp",
+    "source/shellui/hbc/source/image.cpp",
+    "source/shellui/hbc/source/nav.cpp",
+    "source/shellui/hbc/source/settings.cpp",
+    "source/shellui/home/headers/nav_patch.h",
+    "source/shellui/home/source/nav_patch.cpp",
+    "source/shellui/home/source/source_patch.cpp",
+    "source/shellui/mono/headers/helpers.h",
+    "source/shellui/mono/headers/shellui_hooks.h",
+    "source/shellui/mono/headers/utilities.h",
+    "source/shellui/mono/source/utilities.cpp",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2025 etaHEN / LightningMods"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "tools/hde64.patch"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2008-2009 Vyacheslav Patkov"
+SPDX-License-Identifier = "BSD-2-Clause"

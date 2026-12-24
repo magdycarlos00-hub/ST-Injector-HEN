@@ -1,0 +1,12 @@
+diff --git a/src/hde/hde64.h b/src/hde/hde64.h
+--- a/src/hde/hde64.h
++++ b/src/hde/hde64.h
+@@ -19,7 +19,7 @@
+  * and change next line to:
+  *   #include "pstdint.h"
+  */
+-#include "pstdint.h"
++#include <stdint.h>
+
+ #define F_MODRM         0x00000001
+ #define F_SIB           0x00000002

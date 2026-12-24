@@ -1,0 +1,252 @@
+<!--
+Copyright (C) 2026 ItsJokerZz
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation; either version 3, or (at your option) any
+later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; see the file COPYING. If not, see
+<http://www.gnu.org/licenses/>.
+-->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ST Injector · PKG Queue</title>
+<style>
+body{margin:0;padding:40px 20px;background:#15171b;color:#e8eaee;
+  font:15px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto}
+h1{font-size:18px;margin:0 0 20px}
+.row{display:flex;gap:8px;margin-bottom:20px}
+input[type=text]{flex:1;min-width:0;font:inherit;color:inherit;background:#1e2126;
+  border:1px solid #30343c;border-radius:8px;padding:10px 12px;outline:0}
+input::placeholder{color:#878d97}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid #30343c;
+  background:#1e2126;color:inherit;padding:10px 14px}
+input:focus-visible,button:focus-visible,#drop:focus-visible{outline:2px solid #ffd000;outline-offset:2px}
+#drop{border:1px dashed #30343c;border-radius:8px;padding:22px;text-align:center;
+  color:#878d97;cursor:pointer;margin-bottom:14px}
+#drop.hot{border-color:#ffd000;color:#e8eaee}
+#drop.busy{cursor:wait}
+.opt{display:flex;align-items:center;gap:8px;margin-bottom:20px;color:#878d97;font-size:13px}
+ul{list-style:none;margin:0;padding:0;border:1px solid #30343c;border-radius:8px;overflow:hidden}
+li{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid #30343c;position:relative}
+li:first-child{border-top:0}
+.name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{display:block;font-size:12.5px;color:#878d97;overflow:hidden;text-overflow:ellipsis}
+.err{color:#ff7a7a}
+.x{border:0;background:0;color:#878d97;padding:2px 6px;font-size:17px}
+.act{font-size:12px;padding:4px 9px;border-radius:6px;flex:none}
+.bar{position:absolute;left:0;bottom:0;height:2px;background:#ffd000}
+.empty{display:block;padding:26px;text-align:center;color:#878d97}
+.note{font-size:13px;color:#878d97;margin:0 0 14px;overflow-wrap:anywhere}
+.note:empty{display:none}
+#clear{display:block;margin:14px 0 0 auto;border:0;background:0;color:#ffd000;font-size:13px}
+#clear[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+
+<h1>ST Injector · PKG Queue</h1>
+
+<div class="row">
+  <input type="text" id="entry" placeholder="URL, or a path on this console"
+    aria-label="Package URL or path on this console" maxlength="1023"
+    autocomplete="off" spellcheck="false">
+  <button id="add">Add</button>
+</div>
+
+<div id="drop" role="button" tabindex="0">Drop a .pkg file, or click to pick one</div>
+<input type="file" id="file" accept=".pkg" multiple hidden>
+
+<label class="opt"><input type="checkbox" id="del"> Delete uploaded .pkg after install (the console may still need it to resume)</label>
+
+<p id="result" class="note" role="status"></p>
+<ul id="list" aria-label="Package queue"><li class="empty">Loading queue…</li></ul>
+<button id="clear" hidden>Clear finished</button>
+
+</main>
+<script>
+const $ = s => document.querySelector(s);
+
+function size(bytes) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = Number(bytes) || 0, unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+  return value.toFixed(unit > 1 ? 1 : 0) + ' ' + units[unit];
+}
+
+function say(text, failed) {
+  $('#result').className = failed ? 'note err' : 'note';
+  $('#result').textContent = text;
+}
+
+async function call(path, body) {
+  const response = await fetch(path, body === undefined
+    ? { cache: 'no-store' } : { method: 'POST', body, cache: 'no-store' });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+function subtitle(item) {
+  if (item.state === 'uploading')
+    return 'Uploading ' + size(item.sent) + ' / ' + size(item.size);
+  if (item.state === 'installing') return 'Installing ' + (Number(item.pct) || 0).toFixed(0) + '%';
+  if (item.state === 'paused') return item.msg || 'Paused';
+  if (item.state === 'error') return item.msg || 'Failed';
+  if (item.state === 'done') return item.msg || 'Installed';
+  return 'Waiting';
+}
+
+function percent(item) {
+  if (item.state === 'uploading')
+    return Number(item.size) ? 100 * (Number(item.sent) || 0) / Number(item.size) : 0;
+  if (item.state === 'installing' || item.state === 'paused') return Number(item.pct) || 0;
+  return item.state === 'done' ? 100 : 0;
+}
+
+function actions(item) {
+  const list = [];
+  if (item.state === 'installing' || item.state === 'waiting') list.push(['pause', 'Pause']);
+  if (item.state === 'paused') list.push(['resume', 'Resume']);
+  if (item.state === 'error') list.push(['retry', 'Retry']);
+  if (item.state !== 'done') list.push(['cancel', 'Stop']);
+  return list;
+}
+
+function draw(data) {
+  const items = data.items || [];
+  $('#del').checked = !!data.deleteAfter;
+  const rows = document.createDocumentFragment();
+  for (const item of items) {
+    const row = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = item.label || item.target;
+    name.title = item.target || '';
+    const sub = document.createElement('span');
+    sub.className = item.state === 'error' ? 'sub err' : 'sub';
+    sub.textContent = subtitle(item);
+    sub.title = item.msg || '';
+    name.append(sub);
+    row.append(name);
+    for (const [act, text] of actions(item)) {
+      const button = document.createElement('button');
+      button.className = 'act';
+      button.textContent = text;
+      button.dataset.act = act;
+      button.dataset.id = item.id;
+      row.append(button);
+    }
+    const remove = document.createElement('button');
+    remove.className = 'x';
+    remove.textContent = '×';
+    remove.title = 'Remove from the queue';
+    remove.dataset.act = 'remove';
+    remove.dataset.id = item.id;
+    const bar = document.createElement('span');
+    bar.className = 'bar';
+    bar.style.width = Math.max(0, Math.min(100, percent(item))) + '%';
+    row.append(remove, bar);
+    rows.append(row);
+  }
+  if (!items.length) {
+    const empty = document.createElement('li');
+    empty.className = 'empty';
+    empty.textContent = 'Nothing queued.';
+    rows.append(empty);
+  }
+  $('#list').replaceChildren(rows);
+  $('#clear').hidden = !items.some(item => item.state === 'done' || item.state === 'error');
+}
+
+async function act(path, body) {
+  try { draw(await call(path, body === undefined ? '' : body)); }
+  catch (error) { say(error.message, true); }
+}
+
+async function refresh() {
+  try { draw(await call('/state')); } catch (error) {}
+}
+
+function uploadOne(file) {
+  return new Promise(resolve => {
+    const request = new XMLHttpRequest();
+    request.open('POST', '/upload?name=' + encodeURIComponent(file.name));
+    request.onload = () => {
+      let data = {};
+      try { data = JSON.parse(request.responseText); } catch (error) {}
+      if (request.status < 300 && data.items) draw(data);
+      resolve(request.status < 300 ? '' : data.error || 'Upload rejected');
+    };
+    request.onerror = request.onabort = () =>
+      resolve('the connection closed before the console answered');
+    request.send(file);
+  });
+}
+
+let uploading = false;
+
+async function upload(files) {
+  if (uploading) return say('An upload is already running; wait for it to finish.', true);
+  const packages = [...files].filter(file => /\.pkg$/i.test(file.name));
+  if (!packages.length) return say('Only .pkg files can be installed.', true);
+  uploading = true;
+  $('#drop').classList.add('busy');
+  say('');
+  for (const file of packages) {
+    const problem = await uploadOne(file);
+    if (problem) say(file.name + ': ' + problem, true);
+  }
+  uploading = false;
+  $('#drop').classList.remove('busy');
+  refresh();
+}
+
+$('#add').onclick = () => {
+  const value = $('#entry').value.trim();
+  if (!value) return;
+  $('#entry').value = '';
+  say('');
+  act('/add', value);
+};
+
+$('#entry').onkeydown = event => { if (event.key === 'Enter') $('#add').click(); };
+$('#drop').onclick = () => $('#file').click();
+$('#drop').onkeydown = event => {
+  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); $('#file').click(); }
+};
+$('#file').onchange = event => { upload(event.target.files); event.target.value = ''; };
+$('#clear').onclick = () => act('/clear');
+$('#del').onchange = () => act('/toggle-delete');
+
+$('#list').onclick = event => {
+  const { id, act: action } = event.target.dataset;
+  if (id && action) act('/' + action + '?id=' + encodeURIComponent(id));
+};
+
+addEventListener('dragover', event => { event.preventDefault(); $('#drop').classList.add('hot'); });
+addEventListener('dragleave', event => { if (!event.relatedTarget) $('#drop').classList.remove('hot'); });
+addEventListener('drop', event => {
+  event.preventDefault();
+  $('#drop').classList.remove('hot');
+  upload(event.dataTransfer.files);
+});
+
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

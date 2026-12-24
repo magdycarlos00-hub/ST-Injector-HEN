@@ -1,0 +1,74 @@
+# Copyright (C) 2026 ItsJokerZz
+#
+# This program is free software; you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3, or (at your option) any
+# later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; see the file COPYING. If not, see
+# <http://www.gnu.org/licenses/>.
+
+name: Accessibility request
+description: Report an accessibility barrier or suggest an accessibility improvement.
+title: "[Accessibility] "
+labels: ["accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this to describe a barrier that makes nexHEN difficult or impossible to use, or an accessibility improvement. You do not need to share a diagnosis or personal medical information.
+
+  - type: dropdown
+    id: console
+    attributes:
+      label: Which console should this support?
+      options:
+        - Both PS4 and PS5
+        - PS4
+        - PS5
+        - Either console; no preference
+    validations:
+      required: true
+
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What is difficult or inaccessible?
+      description: Name the nexHEN screen or action and describe the barrier. You can focus on the interaction without sharing personal details.
+      placeholder: On the ... screen, I cannot ... because ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: desired
+    attributes:
+      label: What would make this usable?
+      description: Describe the outcome or alternative interaction that would help.
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: How does this affect use?
+      description: For example, is there a workaround, or does this prevent completing the task?
+
+  - type: textarea
+    id: examples
+    attributes:
+      label: Examples or references
+      description: Links, screenshots, or mock-ups are optional. Remove personal information before attaching files.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues for the same accessibility barrier.
+          required: true

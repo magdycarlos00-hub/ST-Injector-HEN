@@ -1,0 +1,75 @@
+# Copyright (C) 2026 ItsJokerZz
+#
+# This program is free software; you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3, or (at your option) any
+# later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; see the file COPYING. If not, see
+# <http://www.gnu.org/licenses/>.
+
+name: Feature or improvement
+description: Suggest a specific new capability or improvement.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Suggest one feature or improvement per issue. Focus on the problem it solves and the outcome you want; implementation details are optional.
+
+  - type: dropdown
+    id: console
+    attributes:
+      label: Which console should this support?
+      options:
+        - Both PS4 and PS5
+        - PS4
+        - PS5
+        - Either console; no preference
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task or limitation you run into today.
+      placeholder: I want to ... but currently ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would you like nexHEN to do?
+      description: Describe the result from your point of view. Mention where in nexHEN you expect to use it, if you know.
+      placeholder: It would help if nexHEN could ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: use_case
+    attributes:
+      label: When would this be useful?
+      description: Share a concrete example, who it helps, and how often you would use it.
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds or examples
+      description: Mention any workaround you use today. Links, screenshots, or mock-ups are welcome, but not required.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues for the same idea.
+          required: true

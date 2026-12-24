@@ -1,0 +1,174 @@
+# Copyright (C) 2026 ItsJokerZz
+#
+# This program is free software; you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by the
+# Free Software Foundation; either version 3, or (at your option) any
+# later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; see the file COPYING. If not, see
+# <http://www.gnu.org/licenses/>.
+
+
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    paths-ignore:
+      - "**/*.md"
+      - ".github/ISSUE_TEMPLATE/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - console: ps4
+            platform: PS4
+            sdk_var: PS4_PAYLOAD_SDK
+            files: |
+              output/STInjector-PS4.elf
+              output/payload.bin
+    steps:
+      - name: Checkout ST Injector HEN
+        uses: actions/checkout@v5
+
+      - name: Checkout SDK
+        uses: actions/checkout@v5
+        with:
+          repository: ps-payload-dev/sdk
+          path: .sdk
+
+      - name: Cache keys
+        id: keys
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sdk="${{ matrix.console }}-$(git -C .sdk rev-parse --short=12 HEAD)"
+          sdk+="-$(gh release view -R ps5-payload-dev/pacbrew-repo --json tagName -q .tagName)"
+          sdk+="-${{ hashFiles('.github/workflows/build.yml') }}"
+          deps="$({
+            for repo in $(grep -oE 'ps-payload-dev/[A-Za-z0-9_-]+' tools/prerequisites.sh | sort -u); do
+              git ls-remote "https://github.com/$repo.git" HEAD
+            done
+            gh release view -R EchoStretch/kstuff-ng --json tagName -q .tagName
+            cat tools/prerequisites.sh tools/deps.mk tools/hde64.patch
+          } | sha256sum | cut -c1-16)"
+          echo "sdk=sdk-$sdk" >> "$GITHUB_OUTPUT"
+          echo "deps=deps-$sdk-$deps" >> "$GITHUB_OUTPUT"
+          echo "${{ matrix.sdk_var }}=${{ runner.tool_cache }}/ps-payload-sdk/${{ matrix.console }}" >> "$GITHUB_ENV"
+
+      - name: Restore SDK
+        id: sdk
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.tool_cache }}/ps-payload-sdk/${{ matrix.console }}
+          key: ${{ steps.keys.outputs.sdk }}
+
+      - name: Cache SDK downloads
+        if: steps.sdk.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ps-payload-sdk/downloads
+          key: downloads-${{ runner.os }}-${{ hashFiles('.sdk/libcxx.sh') }}
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake wget xz-utils python3
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+          sudo apt-get install -y llvm-23 llvm-23-dev lld-23
+
+      - name: Install SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        working-directory: .sdk
+        run: |
+          export DESTDIR="${{ runner.tool_cache }}/ps-payload-sdk/${{ matrix.console }}"
+          make ${{ matrix.console }} install NO_SETENV=1
+          ./libcxx.sh ${{ matrix.console }}
+
+      - name: Install PS4 libraries
+        if: matrix.console == 'ps4' && steps.sdk.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          source "$PS4_PAYLOAD_SDK/toolchain/orbis.sh"
+          work="$(mktemp -d)"
+          cd "$work"
+          wget -q https://github.com/ps5-payload-dev/pacbrew-repo/releases/latest/download/ps5-payload-dev.tar.gz
+          h=opt/ps5-payload-sdk/target/user/homebrew
+          tar xf ps5-payload-dev.tar.gz -C "$PS4_PAYLOAD_SDK/target" --strip-components=3 \
+            $h/include/microdns $h/include/smb2 $h/lib/libmicrodns.a $h/lib/libsmb2.a $h/lib/pkgconfig/libsmb2.pc
+          wget -q https://ftp.gnu.org/gnu/libmicrohttpd/libmicrohttpd-1.0.1.tar.gz
+          tar xf libmicrohttpd-1.0.1.tar.gz
+          cd libmicrohttpd-1.0.1
+          printf "\n#include <unistd.h>\n#include <sys/syscall.h>\n#undef MHD_send4_\n#define MHD_send4_(s,b,l,f) ((ssize_t) syscall(SYS_write, (s), (b), (l)))\n" >> src/microhttpd/mhd_sockets.h
+          CFLAGS="-O1 -g -fno-omit-frame-pointer" ./configure --prefix="$PS4_HBROOT" --host=x86_64 \
+            --disable-shared --enable-static --disable-curl --disable-examples --disable-tools --disable-doc
+          $MAKE install DESTDIR="$PS4_PAYLOAD_SDK/target"
+
+      - name: Install PS5 libraries
+        if: matrix.console == 'ps5' && steps.sdk.outputs.cache-hit != 'true'
+        run: |
+          wget -q https://github.com/ps5-payload-dev/pacbrew-repo/releases/latest/download/ps5-payload-dev.tar.gz
+          tar xf ps5-payload-dev.tar.gz -C "$PS5_PAYLOAD_SDK/target" --strip-components=3 opt/ps5-payload-sdk/target/user/homebrew
+          rm ps5-payload-dev.tar.gz
+
+      - name: Save SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.tool_cache }}/ps-payload-sdk/${{ matrix.console }}
+          key: ${{ steps.keys.outputs.sdk }}
+
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            assets/deps
+            assets/${{ matrix.platform }}/*.elf
+            assets/${{ matrix.platform }}/*.bin
+            !assets/${{ matrix.platform }}/daemon.elf
+            !assets/${{ matrix.platform }}/shellui.elf
+            output/${{ matrix.platform }}/prerequisites
+          key: ${{ steps.keys.outputs.deps }}
+
+      - name: Fetch kstuff-ng
+        if: matrix.console == 'ps5'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets/PS5
+          gh release download -R EchoStretch/kstuff-ng -p kstuff.elf -O assets/PS5/kstuff-ng.elf --clobber
+
+      - name: Build
+        run: ./source/build_project.sh ${{ matrix.console }} --no-color < /dev/null
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: STInjector-${{ matrix.platform }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.console }}
+          path: output/*/logs
+          if-no-files-found: ignore
