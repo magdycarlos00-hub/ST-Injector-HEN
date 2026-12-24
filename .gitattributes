@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.elf binary
+*.bin binary
+*.a binary
+*.o binary
+*.xz binary
+*.pem text eol=lf
