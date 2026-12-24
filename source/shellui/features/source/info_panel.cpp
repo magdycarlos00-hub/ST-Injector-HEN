@@ -339,8 +339,12 @@ void tint_panel_label(PanelLabel &slot, float r, float g, float b) {
   }
 }
 
+}
+
+#include "shellui_hooks.h"
+
+namespace {
 std::string devkit_thermal_line() {
-  extern shellui_context *api;
   int cpu = 0, soc = 0;
   bool has_cpu = api->cpu_temperature && !api->cpu_temperature(&cpu);
   bool has_soc = false;
