@@ -126,6 +126,26 @@ void autoload_plugins();
 
 void update_fan_control();
 bool set_fan_target(unsigned target, std::string &error);
+bool read_fan_settings(unsigned &target, unsigned &stock, std::string &error);
+
+struct StorageReport {
+  uint64_t user_total = 0;
+  uint64_t user_free = 0;
+  uint64_t data_total = 0;
+  uint64_t data_free = 0;
+  uint64_t tmp_bytes = 0;
+  size_t tmp_files = 0;
+  size_t log_files = 0;
+  bool has_db_backup = false;
+  uint64_t db_backup_size = 0;
+};
+
+StorageReport collect_storage_report();
+bool cleanup_storage(std::string &summary, uint64_t *freed_bytes = nullptr,
+                     size_t *removed_count = nullptr);
+bool backup_app_db(std::string &summary);
+bool tools_revive_services(std::string &summary);
+std::string tools_storage_summary();
 
 void warm_cheats(const std::string &tid);
 int reload_cheats();

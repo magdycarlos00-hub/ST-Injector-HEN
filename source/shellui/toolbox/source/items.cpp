@@ -65,7 +65,7 @@ uint64_t setting_bit(const std::string &id) {
 }
 
 int toolbox_command(const std::string &id) {
-  if (id == "id_close_app")
+  if (id == "id_close_app" || id == "id_tools_close_app")
     return EXIT_APP;
 
   if (id == "id_restart_shellui")
@@ -88,6 +88,18 @@ int toolbox_command(const std::string &id) {
 
   if (id == "id_datetime_update")
     return ACTION | ACTION_SYNC_CLOCK << kToolboxShift;
+
+  if (id == "id_tools_storage")
+    return ACTION | ACTION_STORAGE_INFO << kToolboxShift;
+
+  if (id == "id_tools_cleanup")
+    return ACTION | ACTION_CLEANUP_STORAGE << kToolboxShift;
+
+  if (id == "id_tools_backup_db")
+    return ACTION | ACTION_BACKUP_APP_DB << kToolboxShift;
+
+  if (id == "id_tools_revive_services")
+    return ACTION | ACTION_REVIVE_SERVICES << kToolboxShift;
 
   return -1;
 }

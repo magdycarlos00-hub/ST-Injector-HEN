@@ -1,252 +1,642 @@
-<!--
-Copyright (C) 2026 ItsJokerZz
-
-This program is free software; you can redistribute it and/or modify it
-under the terms of the GNU General Public License as published by the
-Free Software Foundation; either version 3, or (at your option) any
-later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; see the file COPYING. If not, see
-<http://www.gnu.org/licenses/>.
--->
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ST Injector · PKG Queue</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ST Injector — Control Center</title>
 <style>
-body{margin:0;padding:40px 20px;background:#15171b;color:#e8eaee;
-  font:15px/1.5 system-ui,sans-serif}
-main{max-width:640px;margin:0 auto}
-h1{font-size:18px;margin:0 0 20px}
-.row{display:flex;gap:8px;margin-bottom:20px}
-input[type=text]{flex:1;min-width:0;font:inherit;color:inherit;background:#1e2126;
-  border:1px solid #30343c;border-radius:8px;padding:10px 12px;outline:0}
-input::placeholder{color:#878d97}
-button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid #30343c;
-  background:#1e2126;color:inherit;padding:10px 14px}
-input:focus-visible,button:focus-visible,#drop:focus-visible{outline:2px solid #ffd000;outline-offset:2px}
-#drop{border:1px dashed #30343c;border-radius:8px;padding:22px;text-align:center;
-  color:#878d97;cursor:pointer;margin-bottom:14px}
-#drop.hot{border-color:#ffd000;color:#e8eaee}
-#drop.busy{cursor:wait}
-.opt{display:flex;align-items:center;gap:8px;margin-bottom:20px;color:#878d97;font-size:13px}
-ul{list-style:none;margin:0;padding:0;border:1px solid #30343c;border-radius:8px;overflow:hidden}
-li{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid #30343c;position:relative}
-li:first-child{border-top:0}
-.name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sub{display:block;font-size:12.5px;color:#878d97;overflow:hidden;text-overflow:ellipsis}
-.err{color:#ff7a7a}
-.x{border:0;background:0;color:#878d97;padding:2px 6px;font-size:17px}
-.act{font-size:12px;padding:4px 9px;border-radius:6px;flex:none}
-.bar{position:absolute;left:0;bottom:0;height:2px;background:#ffd000}
-.empty{display:block;padding:26px;text-align:center;color:#878d97}
-.note{font-size:13px;color:#878d97;margin:0 0 14px;overflow-wrap:anywhere}
-.note:empty{display:none}
-#clear{display:block;margin:14px 0 0 auto;border:0;background:0;color:#ffd000;font-size:13px}
-#clear[hidden]{display:none}
+  :root {
+    --bg: #07090e;
+    --bg2: #0d111a;
+    --card: #121723;
+    --card2: #171d2c;
+    --line: rgba(255, 208, 0, .18);
+    --line2: #242c3f;
+    --text: #f3f5f9;
+    --muted: #8b95ab;
+    --gold: #ffd000;
+    --amber: #f59e0b;
+    --good: #22c55e;
+    --bad: #f87171;
+    --radius: 14px;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: radial-gradient(circle at 50% 0%, #1d1504 0%, var(--bg) 52%); color: var(--text); font: 14px/1.5 var(--font); min-height: 100vh; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 18px 16px 64px; }
+  .hdr { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; padding: 16px 18px; border-radius: var(--radius); background: linear-gradient(135deg, rgba(25,19,5,.92), rgba(14,18,28,.94)); border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0,0,0,.45); margin-bottom: 16px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 42px; height: 42px; border-radius: 11px; background: linear-gradient(135deg, var(--gold), var(--amber)); color: #090b10; font-weight: 900; font-size: 18px; display: grid; place-items: center; box-shadow: 0 0 22px rgba(255,208,0,.35); flex-shrink: 0; }
+  .brand h1 { font-size: 18px; font-weight: 800; letter-spacing: -.01em; color: #fff; }
+  .brand small { color: var(--gold); font-weight: 600; font-size: 12px; display: block; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { padding: 6px 11px; border-radius: 999px; background: rgba(18,23,35,.95); border: 1px solid var(--line2); font-size: 12px; font-weight: 700; color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
+  .pill.gold { border-color: rgba(255,208,0,.4); color: var(--gold); background: rgba(255,208,0,.08); }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 8px var(--good); }
+
+  .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 16px; -webkit-overflow-scrolling: touch; }
+  .tab { flex: 0 0 auto; padding: 10px 16px; border-radius: 11px; background: var(--card); border: 1px solid var(--line2); color: var(--muted); font: 700 13px/1 var(--font); cursor: pointer; transition: .15s; }
+  .tab.active { background: linear-gradient(135deg, var(--amber), var(--gold)); color: #090b10; border-color: var(--gold); box-shadow: 0 6px 18px rgba(255,208,0,.22); }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line2); border-radius: var(--radius); padding: 16px; }
+  .card.gold-border { border-color: var(--line); }
+  .ctitle { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--gold); font-weight: 800; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stat { background: var(--bg2); border: 1px solid var(--line2); border-radius: 10px; padding: 10px; text-align: center; }
+  .stat .v { font-size: 18px; font-weight: 800; color: #fff; }
+  .stat .k { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--line2); border-radius: 10px; padding: 9px 14px; font: 700 12.5px/1.2 var(--font); cursor: pointer; background: var(--card2); color: var(--text); transition: .15s; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn:hover { border-color: rgba(255,208,0,.5); color: #fff; }
+  .btn.primary { background: linear-gradient(135deg, #d97706, var(--gold)); color: #080a0f; border-color: var(--gold); }
+  .btn.danger { border-color: rgba(248,113,113,.4); color: #fca5a5; }
+  .btn.sm { padding: 7px 11px; font-size: 12px; }
+
+  input[type=range] { width: 100%; accent-color: var(--gold); margin: 10px 0; cursor: pointer; }
+  input[type=text], select { width: 100%; background: var(--bg2); color: var(--text); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; font: 13.5px/1.3 var(--font); outline: none; }
+  input[type=text]:focus, select:focus { border-color: var(--gold); }
+
+  .pbar { height: 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line2); overflow: hidden; margin: 6px 0; }
+  .pbar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--amber), var(--gold)); border-radius: 999px; }
+
+  .svcs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .svc { padding: 7px 10px; border-radius: 9px; background: var(--bg2); border: 1px solid var(--line2); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .svc .sd { width: 7px; height: 7px; border-radius: 50%; background: #475569; }
+  .svc.on .sd { background: var(--good); box-shadow: 0 0 8px var(--good); }
+  .svc.on { border-color: rgba(34,197,94,.35); }
+
+  .list { list-style: none; border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; background: var(--card); }
+  .list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; border-top: 1px solid var(--line2); position: relative; flex-wrap: wrap; }
+  .list li:first-child { border-top: 0; }
+  .list .name { font-weight: 700; min-width: 0; flex: 1 1 180px; overflow: hidden; text-overflow: ellipsis; }
+  .list .sub { display: block; font-size: 11.5px; color: var(--muted); font-weight: 500; }
+  .list .sub.err { color: var(--bad); }
+  .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--gold); transition: width .2s; }
+
+  .drop { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 26px 16px; border: 2px dashed rgba(255,208,0,.35); border-radius: var(--radius); cursor: pointer; background: rgba(255,208,0,.03); text-align: center; margin-bottom: 12px; }
+  .drop.hot { border-color: var(--gold); background: rgba(255,208,0,.09); }
+  .drop.busy { opacity: .6; cursor: progress; }
+  .drop b { color: var(--gold); }
+  .drop span { color: var(--muted); font-size: 12px; }
+  #file { display: none; }
+
+  .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .shot { background: var(--card); border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+  .shot img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; cursor: pointer; display: block; }
+  .shot .meta { padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .shot .meta div { min-width: 0; }
+  .shot .meta b { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shot .meta small { color: var(--muted); font-size: 11px; }
+
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #141925; border: 1px solid var(--gold); color: #fff; padding: 10px 16px; border-radius: 10px; font-weight: 700; font-size: 13px; box-shadow: 0 10px 28px rgba(0,0,0,.6); z-index: 9999; display: none; max-width: 92vw; }
+  .toast.err { border-color: var(--bad); color: #fecaca; }
+  .toast.show { display: block; }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.86); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10000; }
+  .modal.open { display: flex; }
+  .modal img { max-width: 96vw; max-height: 82vh; border-radius: 10px; border: 1px solid var(--line); }
+  .modal .mbar { position: fixed; bottom: 18px; display: flex; gap: 10px; }
+  .empty { padding: 24px; text-align: center; color: var(--muted); }
 </style>
 </head>
 <body>
-<main>
+<div class="wrap">
+  <header class="hdr">
+    <div class="brand">
+      <div class="logo">ST</div>
+      <div>
+        <h1 id="titleName">ST Injector</h1>
+        <small id="subVer">Loading console info...</small>
+      </div>
+    </div>
+    <div class="pills">
+      <span class="pill gold"><span class="dot"></span><span id="pFw">FW --</span></span>
+      <span class="pill" id="pIp">IP --</span>
+      <span class="pill" id="pUp">Uptime --</span>
+      <span class="pill gold" id="pApp">Home Screen</span>
+    </div>
+  </header>
 
-<h1>ST Injector · PKG Queue</h1>
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="dash">Dashboard</button>
+    <button class="tab" data-tab="pkg">PKG Installer</button>
+    <button class="tab" data-tab="cheats">Cheats &amp; Plugins</button>
+    <button class="tab" data-tab="payloads">Payloads</button>
+    <button class="tab" data-tab="shots">Screenshots</button>
+  </nav>
 
-<div class="row">
-  <input type="text" id="entry" placeholder="URL, or a path on this console"
-    aria-label="Package URL or path on this console" maxlength="1023"
-    autocomplete="off" spellcheck="false">
-  <button id="add">Add</button>
+  <!-- DASHBOARD -->
+  <section class="view active" id="v-dash">
+    <div class="grid">
+      <div class="card gold-border">
+        <div class="ctitle"><span>Thermals &amp; Fan Control</span><span id="fanCur">Target --</span></div>
+        <div class="stats">
+          <div class="stat"><div class="v" id="sCpu">--</div><div class="k">CPU Temp</div></div>
+          <div class="stat"><div class="v" id="sSoc">--</div><div class="k">SoC Temp</div></div>
+          <div class="stat"><div class="v" id="sFan">--</div><div class="k">Fan Duty</div></div>
+        </div>
+        <input id="fanRange" type="range" min="50" max="90" value="70">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <span style="font-size:12px;color:var(--muted)">Target: <b id="fanVal" style="color:var(--gold)">70 C</b></span>
+          <div class="row">
+            <button class="btn sm fan-pre" data-t="60">60°</button>
+            <button class="btn sm fan-pre" data-t="68">68°</button>
+            <button class="btn sm fan-pre" data-t="75">75°</button>
+            <button class="btn sm" id="fanReset">Stock</button>
+          </div>
+        </div>
+        <button class="btn primary" style="width:100%" id="fanApply">Apply Fan Target</button>
+      </div>
+
+      <div class="card">
+        <div class="ctitle"><span>Storage &amp; Maintenance</span><span id="tmpMeta">--</span></div>
+        <div style="margin-bottom:10px">
+          <div class="row" style="justify-content:space-between;font-size:12.5px"><b>/user Storage</b><span id="uText">--</span></div>
+          <div class="pbar"><span id="uBar" style="width:0%"></span></div>
+        </div>
+        <div style="margin-bottom:12px">
+          <div class="row" style="justify-content:space-between;font-size:12.5px"><b>/data Storage</b><span id="dText">--</span></div>
+          <div class="pbar"><span id="dBar" style="width:0%"></span></div>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:12px" id="dbMeta">app.db backup: checking...</div>
+        <div class="row">
+          <button class="btn primary" style="flex:1" id="btnClean">Clean Temp &amp; Logs</button>
+          <button class="btn" style="flex:1" id="btnDb">Backup app.db</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="ctitle"><span>Quick Console Actions</span></div>
+        <div class="grid" style="grid-template-columns:1fr 1fr;gap:8px">
+          <button class="btn danger" id="actClose">Close Game</button>
+          <button class="btn" id="actClock">Sync Clock</button>
+          <button class="btn" id="actShell">Reload ShellUI</button>
+          <button class="btn" id="actDaemon">Restart Daemon</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="ctitle"><span>Background Services</span><button class="btn sm" id="btnRevive">Check &amp; Revive</button></div>
+        <div class="svcs" id="svcBox"><span class="muted">Loading...</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PKG INSTALLER -->
+  <section class="view" id="v-pkg">
+    <div class="card" style="margin-bottom:14px">
+      <div class="ctitle"><span>Install Package</span></div>
+      <div class="row" style="margin-bottom:10px;flex-wrap:nowrap">
+        <input id="entry" type="text" placeholder="http(s)://... or /data/STInjector/packages/game.pkg">
+        <button class="btn primary" id="add">Queue</button>
+      </div>
+      <div class="drop" id="drop" tabindex="0">
+        <b>Drop .pkg file(s) here or tap to upload</b>
+        <span>Streams directly into /data/STInjector/packages</span>
+      </div>
+      <input id="file" type="file" accept=".pkg" multiple>
+      <div class="row" style="justify-content:space-between">
+        <label style="display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px;cursor:pointer">
+          <input id="del" type="checkbox" style="accent-color:var(--gold)"> Remove uploaded .pkg after install
+        </label>
+        <button class="btn sm" id="clear" hidden>Clear Finished</button>
+      </div>
+    </div>
+    <ul class="list" id="list"></ul>
+  </section>
+
+  <!-- CHEATS & PLUGINS -->
+  <section class="view" id="v-cheats">
+    <div class="grid">
+      <div class="card">
+        <div class="ctitle"><span>Game Cheats</span><span id="cheatTid">No Game</span></div>
+        <div class="row" style="margin-bottom:12px">
+          <select id="cheatSrc" style="flex:1">
+            <option value="0">etaHEN Cheats Repo</option>
+            <option value="1">GoldHEN Cheats Repo</option>
+            <option value="2">OnionHEN Cheats Repo</option>
+          </select>
+          <button class="btn primary" id="btnDlCheat">Download</button>
+        </div>
+        <ul class="list" id="cheatList"><li class="empty">Open a game on PS4 to view/toggle cheats.</li></ul>
+      </div>
+
+      <div class="card">
+        <div class="ctitle"><span>Plugins</span><span id="plugTid">--</span></div>
+        <ul class="list" id="plugList"><li class="empty">Loading plugins...</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAYLOADS -->
+  <section class="view" id="v-payloads">
+    <div class="card">
+      <div class="ctitle"><span>Payloads</span><button class="btn sm" id="btnRefreshPl">Refresh</button></div>
+      <ul class="list" id="plList"><li class="empty">Loading payloads...</li></ul>
+    </div>
+  </section>
+
+  <!-- SCREENSHOTS -->
+  <section class="view" id="v-shots">
+    <div class="card" style="margin-bottom:14px">
+      <div class="ctitle" style="margin-bottom:0">
+        <span>PS4 Screenshots Gallery</span>
+        <button class="btn sm primary" id="btnRefreshShots">Refresh Gallery</button>
+      </div>
+    </div>
+    <div class="shots" id="shotGrid"><div class="empty">Loading screenshots...</div></div>
+  </section>
 </div>
 
-<div id="drop" role="button" tabindex="0">Drop a .pkg file, or click to pick one</div>
-<input type="file" id="file" accept=".pkg" multiple hidden>
+<div class="toast" id="toast"></div>
+<div class="modal" id="modal">
+  <img id="modalImg" src="" alt="Screenshot">
+  <div class="mbar">
+    <a class="btn primary" id="modalDl" href="#" download>Download Original</a>
+    <button class="btn" id="modalClose">Close</button>
+  </div>
+</div>
 
-<label class="opt"><input type="checkbox" id="del"> Delete uploaded .pkg after install (the console may still need it to resume)</label>
-
-<p id="result" class="note" role="status"></p>
-<ul id="list" aria-label="Package queue"><li class="empty">Loading queue…</li></ul>
-<button id="clear" hidden>Clear finished</button>
-
-</main>
 <script>
 const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+let toastTimer = null;
 
-function size(bytes) {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = Number(bytes) || 0, unit = 0;
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-  return value.toFixed(unit > 1 ? 1 : 0) + ' ' + units[unit];
+function toast(msg, err) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
 }
 
-function say(text, failed) {
-  $('#result').className = failed ? 'note err' : 'note';
-  $('#result').textContent = text;
-}
-
-async function call(path, body) {
-  const response = await fetch(path, body === undefined
-    ? { cache: 'no-store' } : { method: 'POST', body, cache: 'no-store' });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Request failed');
+async function req(url, body, isJson) {
+  const opt = body !== undefined ? { method: 'POST', body: isJson ? JSON.stringify(body) : body } : {};
+  if (isJson) opt.headers = { 'Content-Type': 'application/json' };
+  const r = await fetch(url, opt);
+  const txt = await r.text();
+  let data = {};
+  try { data = JSON.parse(txt); } catch (e) {}
+  if (!r.ok) throw new Error(data.error || data.message || txt || r.statusText);
   return data;
 }
 
-function subtitle(item) {
-  if (item.state === 'uploading')
-    return 'Uploading ' + size(item.sent) + ' / ' + size(item.size);
-  if (item.state === 'installing') return 'Installing ' + (Number(item.pct) || 0).toFixed(0) + '%';
-  if (item.state === 'paused') return item.msg || 'Paused';
+function fmtSize(b) {
+  if (!b || b < 0) return '0 B';
+  if (b >= 1e9) return (b / 1e9).toFixed(2) + ' GB';
+  if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
+  if (b >= 1024) return (b / 1024).toFixed(0) + ' KB';
+  return b + ' B';
+}
+
+function fmtUp(s) {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? `${h}h ${m}m` : `${m}m ${sec}s`;
+}
+
+// Tabs
+$('#tabs').onclick = e => {
+  const t = e.target.dataset.tab;
+  if (!t) return;
+  $$('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  $$('.view').forEach(v => v.classList.toggle('active', v.id === 'v-' + t));
+  if (t === 'cheats') { loadCheats(); loadPlugins(); }
+  if (t === 'payloads') loadPayloads();
+  if (t === 'shots') loadShots();
+};
+
+// Info polling
+let fanTouched = false;
+$('#fanRange').oninput = () => {
+  fanTouched = true;
+  $('#fanVal').textContent = $('#fanRange').value + ' C';
+};
+
+async function loadInfo() {
+  try {
+    const d = await req('/api/info');
+    $('#titleName').textContent = d.name || 'ST Injector';
+    $('#subVer').textContent = `v${d.version || ''} (${d.build || ''}) • Port 12800`;
+    $('#pFw').textContent = 'FW ' + (d.fw || '--');
+    $('#pIp').textContent = d.ip ? d.ip : location.hostname;
+    $('#pUp').textContent = 'Up ' + fmtUp(d.uptime_s || 0);
+    $('#pApp').textContent = d.app && d.app.tid ? `${d.app.tid}` : 'Home Screen';
+
+    $('#sCpu').textContent = d.cpu_temp >= 0 ? d.cpu_temp + '°C' : '--';
+    $('#sSoc').textContent = d.soc_temp >= 0 ? d.soc_temp + '°C' : '--';
+    $('#sFan').textContent = d.fan_pct >= 0 ? d.fan_pct + '%' : '--';
+    $('#fanCur').textContent = d.fan_target ? `Active: ${d.fan_target}°C (Stock ${d.fan_stock}°C)` : `Stock ${d.fan_stock || 79}°C`;
+    if (!fanTouched && d.fan_target >= 50) {
+      $('#fanRange').value = d.fan_target;
+      $('#fanVal').textContent = d.fan_target + ' C';
+    }
+
+    const st = d.storage || {};
+    const uUsed = Math.max(0, (st.user_total || 0) - (st.user_free || 0));
+    const uPct = st.user_total ? (uUsed * 100 / st.user_total).toFixed(1) : 0;
+    $('#uText').textContent = `${fmtSize(st.user_free)} free of ${fmtSize(st.user_total)}`;
+    $('#uBar').style.width = uPct + '%';
+
+    const dUsed = Math.max(0, (st.data_total || 0) - (st.data_free || 0));
+    const dPct = st.data_total ? (dUsed * 100 / st.data_total).toFixed(1) : 0;
+    $('#dText').textContent = `${fmtSize(st.data_free)} free of ${fmtSize(st.data_total)}`;
+    $('#dBar').style.width = dPct + '%';
+
+    const tc = (st.tmp_files || 0) + (st.log_files || 0);
+    $('#tmpMeta').textContent = `${tc} temp (${fmtSize(st.tmp_bytes || 0)})`;
+    $('#dbMeta').textContent = st.has_db_backup
+      ? `app.db backup ready (${fmtSize(st.db_backup_size)})`
+      : 'No app.db backup saved yet';
+
+    $('#svcBox').innerHTML = (d.services || []).map(s =>
+      `<span class="svc ${s.running ? 'on' : ''}"><span class="sd"></span>${s.key} :${s.port}</span>`
+    ).join('');
+  } catch (e) {}
+}
+
+$('#fanApply').onclick = async () => {
+  try {
+    const r = await req('/api/fan', { target: Number($('#fanRange').value) }, true);
+    fanTouched = false;
+    toast(r.message);
+    loadInfo();
+  } catch (e) { toast(e.message, true); }
+};
+$$('.fan-pre').forEach(b => b.onclick = async () => {
+  $('#fanRange').value = b.dataset.t;
+  $('#fanVal').textContent = b.dataset.t + ' C';
+  $('#fanApply').click();
+});
+$('#fanReset').onclick = async () => {
+  try {
+    const r = await req('/api/fan', { target: 0 }, true);
+    fanTouched = false;
+    toast(r.message);
+    loadInfo();
+  } catch (e) { toast(e.message, true); }
+};
+
+$('#btnClean').onclick = async () => {
+  try { const r = await req('/api/tools/cleanup', {}); toast(r.message); loadInfo(); }
+  catch (e) { toast(e.message, true); }
+};
+$('#btnDb').onclick = async () => {
+  try { const r = await req('/api/tools/backup-db', {}); toast(r.message); loadInfo(); }
+  catch (e) { toast(e.message, true); }
+};
+$('#btnRevive').onclick = async () => {
+  try { const r = await req('/api/tools/revive-services', {}); toast(r.message); loadInfo(); }
+  catch (e) { toast(e.message, true); }
+};
+$('#actClose').onclick = async () => {
+  try { const r = await req('/api/action', { action: 'close_app' }, true); toast(r.message); loadInfo(); }
+  catch (e) { toast(e.message, true); }
+};
+$('#actClock').onclick = async () => {
+  try { const r = await req('/api/action', { action: 'sync_clock' }, true); toast(r.message); }
+  catch (e) { toast(e.message, true); }
+};
+$('#actShell').onclick = async () => {
+  if (!confirm('Reload PS4 ShellUI?')) return;
+  try { const r = await req('/api/action', { action: 'reload_shellui' }, true); toast(r.message); }
+  catch (e) { toast(e.message, true); }
+};
+$('#actDaemon').onclick = async () => {
+  if (!confirm('Restart ST Injector Daemon?')) return;
+  try { const r = await req('/api/action', { action: 'restart_daemon' }, true); toast(r.message); }
+  catch (e) { toast(e.message, true); }
+};
+
+// Cheats & Plugins
+async function loadCheats() {
+  try {
+    const d = await req('/api/cheats');
+    $('#cheatTid').textContent = d.tid ? `${d.tid}` : 'No Running Game';
+    const items = d.items || [];
+    if (!items.length) {
+      $('#cheatList').innerHTML = `<li class="empty">${d.tid ? 'No cheats found locally. Tap Download above.' : 'Open a game on PS4 to view/toggle cheats.'}</li>`;
+      return;
+    }
+    $('#cheatList').innerHTML = items.map(c => `
+      <li>
+        <span class="name">${c.name}<span class="sub">${c.desc || c.file || ''}</span></span>
+        <button class="btn sm ${c.enabled ? 'primary' : ''}" data-cidx="${c.index}">${c.enabled ? 'ON' : 'OFF'}</button>
+      </li>
+    `).join('');
+  } catch (e) {}
+}
+
+$('#cheatList').onclick = async e => {
+  const idx = e.target.dataset.cidx;
+  if (idx === undefined) return;
+  try {
+    const r = await req('/api/cheats/toggle', { index: Number(idx) }, true);
+    toast(r.message);
+    loadCheats();
+  } catch (err) { toast(err.message, true); }
+};
+
+$('#btnDlCheat').onclick = async () => {
+  try {
+    const r = await req('/api/cheats/download', { source: Number($('#cheatSrc').value) }, true);
+    toast(r.message);
+    setTimeout(loadCheats, 3000);
+  } catch (err) { toast(err.message, true); }
+};
+
+async function loadPlugins() {
+  try {
+    const d = await req('/api/plugins');
+    $('#plugTid').textContent = d.tid ? d.tid : 'Global';
+    const items = d.items || [];
+    if (!items.length) {
+      $('#plugList').innerHTML = '<li class="empty">No plugins found in /data/STInjector/plugins</li>';
+      return;
+    }
+    $('#plugList').innerHTML = items.map(p => `
+      <li>
+        <span class="name">${p.name}<span class="sub">${p.auto_all ? 'Autoload: All' : (p.auto_titles ? 'Auto: ' + p.auto_titles : p.path)}</span></span>
+        <button class="btn sm ${p.loaded ? 'primary' : ''}" data-ppath="${p.path.replace(/"/g, '&quot;')}" data-pnext="${!p.loaded}">${p.loaded ? 'Loaded' : 'Load'}</button>
+      </li>
+    `).join('');
+  } catch (e) {}
+}
+
+$('#plugList').onclick = async e => {
+  const path = e.target.dataset.ppath;
+  if (!path) return;
+  try {
+    const r = await req('/api/plugins/toggle', { path, enabled: e.target.dataset.pnext === 'true' }, true);
+    toast(r.message);
+    loadPlugins();
+  } catch (err) { toast(err.message, true); }
+}
+
+// Payloads
+async function loadPayloads() {
+  try {
+    const d = await req('/api/payloads');
+    const items = d.items || [];
+    if (!items.length) {
+      $('#plList').innerHTML = '<li class="empty">No payloads found in /data/STInjector/payloads</li>';
+      return;
+    }
+    $('#plList').innerHTML = items.map(p => `
+      <li>
+        <span class="name">${p.name}<span class="sub">${p.running ? 'Running (PID ' + p.pid + ')' : (p.autoload ? 'Autoload enabled' : p.path)}</span></span>
+        <button class="btn sm primary" data-plname="${p.name.replace(/"/g, '&quot;')}" data-plpath="${p.path.replace(/"/g, '&quot;')}">Launch</button>
+      </li>
+    `).join('');
+  } catch (e) {}
+}
+$('#btnRefreshPl').onclick = loadPayloads;
+$('#plList').onclick = async e => {
+  const name = e.target.dataset.plname, path = e.target.dataset.plpath;
+  if (!name || !path) return;
+  try {
+    const r = await req('/api/payloads/launch', { name, path }, true);
+    toast(r.message);
+    loadPayloads();
+  } catch (err) { toast(err.message, true); }
+};
+
+// Screenshots Gallery
+async function loadShots() {
+  try {
+    const d = await req('/api/screenshots');
+    const items = d.items || [];
+    if (!items.length) {
+      $('#shotGrid').innerHTML = '<div class="empty">No screenshots found in /user/av_contents/photo.</div>';
+      return;
+    }
+    $('#shotGrid').innerHTML = items.map(s => {
+      const src = '/api/screenshot?path=' + encodeURIComponent(s.path);
+      return `
+        <div class="shot">
+          <img src="${src}" loading="lazy" alt="${s.name}" data-full="${src}" data-dl="${src}&dl=1">
+          <div class="meta">
+            <div><b title="${s.name}">${s.name}</b><small>${s.tid || 'System'} • ${fmtSize(s.size)}</small></div>
+            <a class="btn sm primary" href="${src}&dl=1" download>Save</a>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (e) { toast('Failed to load screenshots', true); }
+}
+$('#btnRefreshShots').onclick = loadShots;
+$('#shotGrid').onclick = e => {
+  const img = e.target.closest('img[data-full]');
+  if (!img) return;
+  $('#modalImg').src = img.dataset.full;
+  $('#modalDl').href = img.dataset.dl;
+  $('#modal').classList.add('open');
+};
+$('#modalClose').onclick = () => $('#modal').classList.remove('open');
+$('#modal').onclick = e => { if (e.target === $('#modal')) $('#modalClose').click(); };
+
+// PKG Queue (compatible with /state, /add, /upload, /clear, /toggle-delete, /remove, /retry, /pause, /resume, /cancel)
+function pct(item) {
+  return item.state === 'uploading' && item.size ? (item.sent / item.size) * 100 : (item.pct || 0);
+}
+function sub(item) {
+  const p = pct(item);
+  if (item.state === 'uploading') return `Uploading${item.size ? ' ' + p.toFixed(1) + '%' : ''} — ${fmtSize(item.sent)} / ${fmtSize(item.size)}`;
+  if (item.state === 'installing') return item.msg || `Installing ${p.toFixed(1)}%`;
+  if (item.state === 'paused') return 'Paused';
+  if (item.state === 'done') return 'Installed';
   if (item.state === 'error') return item.msg || 'Failed';
-  if (item.state === 'done') return item.msg || 'Installed';
-  return 'Waiting';
+  return 'Queued';
 }
-
-function percent(item) {
-  if (item.state === 'uploading')
-    return Number(item.size) ? 100 * (Number(item.sent) || 0) / Number(item.size) : 0;
-  if (item.state === 'installing' || item.state === 'paused') return Number(item.pct) || 0;
-  return item.state === 'done' ? 100 : 0;
+function acts(item) {
+  const a = [];
+  if (item.state === 'installing' || item.state === 'waiting') a.push(['pause', 'Pause']);
+  if (item.state === 'paused') a.push(['resume', 'Resume']);
+  if (item.state === 'error') a.push(['retry', 'Retry']);
+  if (item.state !== 'done') a.push(['cancel', 'Stop']);
+  return a;
 }
-
-function actions(item) {
-  const list = [];
-  if (item.state === 'installing' || item.state === 'waiting') list.push(['pause', 'Pause']);
-  if (item.state === 'paused') list.push(['resume', 'Resume']);
-  if (item.state === 'error') list.push(['retry', 'Retry']);
-  if (item.state !== 'done') list.push(['cancel', 'Stop']);
-  return list;
-}
-
-function draw(data) {
+function drawPkg(data) {
   const items = data.items || [];
   $('#del').checked = !!data.deleteAfter;
-  const rows = document.createDocumentFragment();
-  for (const item of items) {
-    const row = document.createElement('li');
-    const name = document.createElement('span');
-    name.className = 'name';
-    name.textContent = item.label || item.target;
-    name.title = item.target || '';
-    const sub = document.createElement('span');
-    sub.className = item.state === 'error' ? 'sub err' : 'sub';
-    sub.textContent = subtitle(item);
-    sub.title = item.msg || '';
-    name.append(sub);
-    row.append(name);
-    for (const [act, text] of actions(item)) {
-      const button = document.createElement('button');
-      button.className = 'act';
-      button.textContent = text;
-      button.dataset.act = act;
-      button.dataset.id = item.id;
-      row.append(button);
-    }
-    const remove = document.createElement('button');
-    remove.className = 'x';
-    remove.textContent = '×';
-    remove.title = 'Remove from the queue';
-    remove.dataset.act = 'remove';
-    remove.dataset.id = item.id;
-    const bar = document.createElement('span');
-    bar.className = 'bar';
-    bar.style.width = Math.max(0, Math.min(100, percent(item))) + '%';
-    row.append(remove, bar);
-    rows.append(row);
-  }
   if (!items.length) {
-    const empty = document.createElement('li');
-    empty.className = 'empty';
-    empty.textContent = 'Nothing queued.';
-    rows.append(empty);
+    $('#list').innerHTML = '<li class="empty">Nothing queued.</li>';
+    $('#clear').hidden = true;
+    return;
   }
-  $('#list').replaceChildren(rows);
-  $('#clear').hidden = !items.some(item => item.state === 'done' || item.state === 'error');
+  $('#list').innerHTML = items.map(it => {
+    const btns = acts(it).map(([a, t]) => `<button class="btn sm" data-act="${a}" data-id="${it.id}">${t}</button>`).join('');
+    return `
+      <li>
+        <span class="name">${it.label || it.target}<span class="sub ${it.state === 'error' ? 'err' : ''}">${sub(it)}</span></span>
+        <div class="row">${btns}<button class="btn sm danger" data-act="remove" data-id="${it.id}">×</button></div>
+        <span class="bar" style="width:${Math.max(0, Math.min(100, pct(it)))}%"></span>
+      </li>
+    `;
+  }).join('');
+  $('#clear').hidden = !items.some(i => i.state === 'done' || i.state === 'error');
 }
-
-async function act(path, body) {
-  try { draw(await call(path, body === undefined ? '' : body)); }
-  catch (error) { say(error.message, true); }
+async function actPkg(path, body) {
+  try { drawPkg(await req(path, body === undefined ? '' : body)); }
+  catch (e) { toast(e.message, true); }
 }
-
-async function refresh() {
-  try { draw(await call('/state')); } catch (error) {}
+async function refreshPkg() {
+  try { drawPkg(await req('/state')); } catch (e) {}
 }
-
 function uploadOne(file) {
-  return new Promise(resolve => {
-    const request = new XMLHttpRequest();
-    request.open('POST', '/upload?name=' + encodeURIComponent(file.name));
-    request.onload = () => {
-      let data = {};
-      try { data = JSON.parse(request.responseText); } catch (error) {}
-      if (request.status < 300 && data.items) draw(data);
-      resolve(request.status < 300 ? '' : data.error || 'Upload rejected');
+  return new Promise(res => {
+    const x = new XMLHttpRequest();
+    x.open('POST', '/upload?name=' + encodeURIComponent(file.name));
+    x.onload = () => {
+      let d = {};
+      try { d = JSON.parse(x.responseText); } catch (e) {}
+      if (x.status < 300 && d.items) drawPkg(d);
+      res(x.status < 300 ? '' : d.error || 'Upload rejected');
     };
-    request.onerror = request.onabort = () =>
-      resolve('the connection closed before the console answered');
-    request.send(file);
+    x.onerror = x.onabort = () => res('Connection closed');
+    x.send(file);
   });
 }
-
 let uploading = false;
-
 async function upload(files) {
-  if (uploading) return say('An upload is already running; wait for it to finish.', true);
-  const packages = [...files].filter(file => /\.pkg$/i.test(file.name));
-  if (!packages.length) return say('Only .pkg files can be installed.', true);
+  if (uploading) return toast('Upload already running', true);
+  const pkgs = [...files].filter(f => /\.pkg$/i.test(f.name));
+  if (!pkgs.length) return toast('Only .pkg files allowed', true);
   uploading = true;
   $('#drop').classList.add('busy');
-  say('');
-  for (const file of packages) {
-    const problem = await uploadOne(file);
-    if (problem) say(file.name + ': ' + problem, true);
+  for (const f of pkgs) {
+    const err = await uploadOne(f);
+    if (err) toast(f.name + ': ' + err, true);
   }
   uploading = false;
   $('#drop').classList.remove('busy');
-  refresh();
+  refreshPkg();
 }
-
 $('#add').onclick = () => {
-  const value = $('#entry').value.trim();
-  if (!value) return;
+  const v = $('#entry').value.trim();
+  if (!v) return;
   $('#entry').value = '';
-  say('');
-  act('/add', value);
+  actPkg('/add', v);
 };
-
-$('#entry').onkeydown = event => { if (event.key === 'Enter') $('#add').click(); };
+$('#entry').onkeydown = e => { if (e.key === 'Enter') $('#add').click(); };
 $('#drop').onclick = () => $('#file').click();
-$('#drop').onkeydown = event => {
-  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); $('#file').click(); }
+$('#file').onchange = e => { upload(e.target.files); e.target.value = ''; };
+$('#clear').onclick = () => actPkg('/clear');
+$('#del').onchange = () => actPkg('/toggle-delete');
+$('#list').onclick = e => {
+  const { id, act } = e.target.dataset;
+  if (id && act) actPkg('/' + act + '?id=' + encodeURIComponent(id));
 };
-$('#file').onchange = event => { upload(event.target.files); event.target.value = ''; };
-$('#clear').onclick = () => act('/clear');
-$('#del').onchange = () => act('/toggle-delete');
+addEventListener('dragover', e => { e.preventDefault(); $('#drop').classList.add('hot'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('#drop').classList.remove('hot'); });
+addEventListener('drop', e => { e.preventDefault(); $('#drop').classList.remove('hot'); upload(e.dataTransfer.files); });
 
-$('#list').onclick = event => {
-  const { id, act: action } = event.target.dataset;
-  if (id && action) act('/' + action + '?id=' + encodeURIComponent(id));
-};
-
-addEventListener('dragover', event => { event.preventDefault(); $('#drop').classList.add('hot'); });
-addEventListener('dragleave', event => { if (!event.relatedTarget) $('#drop').classList.remove('hot'); });
-addEventListener('drop', event => {
-  event.preventDefault();
-  $('#drop').classList.remove('hot');
-  upload(event.dataTransfer.files);
-});
-
-refresh();
-setInterval(refresh, 1000);
+loadInfo();
+refreshPkg();
+setInterval(() => { loadInfo(); refreshPkg(); }, 2500);
 </script>
 </body>
 </html>

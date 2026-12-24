@@ -592,6 +592,22 @@ Reply action(Request &request) {
 
     return pkg_queue_remove(name) ? ok("removed")
                                   : fail("That target is not in the queue");
+
+  case ACTION_STORAGE_INFO: {
+    std::string summary = tools_storage_summary();
+
+    notify("%s", summary.c_str());
+    return ok(summary);
+  }
+
+  case ACTION_CLEANUP_STORAGE:
+    return done(cleanup_storage(message), message);
+
+  case ACTION_BACKUP_APP_DB:
+    return done(backup_app_db(message), message);
+
+  case ACTION_REVIVE_SERVICES:
+    return done(tools_revive_services(message), message);
   }
 
   return fail("Unknown action");

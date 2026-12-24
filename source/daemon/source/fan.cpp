@@ -134,6 +134,10 @@ static bool read_fan_setting(bool original, unsigned &value,
   return true;
 }
 
+bool read_fan_settings(unsigned &target, unsigned &stock, std::string &error) {
+  return control(-1, target, stock, error);
+}
+
 bool set_fan_target(unsigned requested, std::string &error) {
   if (!valid_target(requested)) {
     error = "Fan target must be 50-95 C";

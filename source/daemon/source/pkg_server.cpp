@@ -19,21 +19,32 @@ along with this program; see the file COPYING. If not, see
 #include "config.h"
 #include "daemon.h"
 #include "globals.h"
+#include "json.h"
 #include "log.h"
+#include "payload.h"
 #include "pkg.h"
+#include "process.h"
+#include "sdk_defs.h"
 #include "system.h"
 #include "system_includes.h"
+#include "version.h"
+#include "xml.h"
 
 #include <algorithm>
+#include <arpa/inet.h>
 #include <atomic>
 #include <cctype>
 #include <cerrno>
 #include <climits>
+#include <dirent.h>
 #include <memory>
 #include <mutex>
 #include <poll.h>
 #include <pthread.h>
 #include <sys/mman.h>
+#include <sys/socket.h>
+
+using json = nlohmann::json;
 
 extern "C" const char _binary_index_html_start[], _binary_index_html_end[];
 
@@ -1046,6 +1057,470 @@ static bool start_upload(int c, Request &rq) {
   return true;
 }
 
+namespace {
+struct ShotItem {
+  std::string path;
+  std::string name;
+  std::string tid;
+  uint64_t size = 0;
+  int64_t mtime = 0;
+};
+
+std::string socket_ip(int fd) {
+  sockaddr_in addr{};
+  socklen_t len = sizeof(addr);
+
+  if (getsockname(fd, reinterpret_cast<sockaddr *>(&addr), &len) != 0)
+    return "";
+
+  char buf[INET_ADDRSTRLEN]{};
+
+  if (!inet_ntop(AF_INET, &addr.sin_addr, buf, sizeof(buf)))
+    return "";
+
+  return buf;
+}
+
+std::string firmware_string() {
+  OrbisKernelSwVersion sw{};
+
+#ifdef __ORBIS__
+  if (sceKernelGetSystemSwVersion(&sw) == 0 && sw.version_str[0])
+    return trim_text(std::string(sw.version_str,
+                                 strnlen(sw.version_str, sizeof(sw.version_str))));
+#endif
+#ifdef __PROSPERO__
+  if (sceKernelGetProsperoSystemSwVersion(&sw) == 0 && sw.version_str[0])
+    return trim_text(std::string(sw.version_str,
+                                 strnlen(sw.version_str, sizeof(sw.version_str))));
+#endif
+
+  if (sw.version) {
+    char buf[24];
+
+    snprintf(buf, sizeof(buf), "%02x.%02x", (sw.version >> 24) & 0xff,
+             (sw.version >> 16) & 0xff);
+    return buf;
+  }
+
+  return "";
+}
+
+void read_thermals(int &cpu_c, int &soc_c, int &fan_pct) {
+  cpu_c = -1;
+  soc_c = -1;
+  fan_pct = -1;
+
+#ifdef __ORBIS__
+  using cpu_temp_fn = int (*)(int *);
+  using soc_temp_fn = int (*)(int, int *);
+  using fan_duty_fn = int (*)(uint16_t *, uint64_t *);
+
+  static cpu_temp_fn cpu_fn = reinterpret_cast<cpu_temp_fn>(find_symbol(
+      {"libkernel_sys.sprx", "libkernel.sprx", "libkernel_web.sprx"},
+      "sceKernelGetCpuTemperature"));
+  static soc_temp_fn soc_fn = reinterpret_cast<soc_temp_fn>(find_symbol(
+      {"libkernel_sys.sprx", "libkernel.sprx", "libkernel_web.sprx"},
+      "sceKernelGetSocSensorTemperature"));
+  static fan_duty_fn fan_fn = reinterpret_cast<fan_duty_fn>(find_symbol(
+      {"libkernel_sys.sprx", "libkernel.sprx", "libkernel_web.sprx"},
+      "sceKernelGetCurrentFanDuty"));
+
+  int t = 0;
+
+  if (cpu_fn && cpu_fn(&t) == 0)
+    cpu_c = t;
+
+  if (soc_fn) {
+    for (int s = 0; s < 4; ++s) {
+      if (soc_fn(s, &t) == 0) {
+        soc_c = t;
+        break;
+      }
+    }
+  }
+
+  uint16_t raw = 0;
+  uint64_t chassis = 0;
+
+  if (fan_fn && fan_fn(&raw, &chassis) == 0) {
+    int pct = (int)((raw * 100u + 512u) / 1024u);
+
+    if (pct > 100)
+      pct = 100;
+
+    fan_pct = pct;
+  }
+#endif
+#ifdef __PROSPERO__
+  int t = 0;
+
+  if (sceKernelGetCpuTemperature(&t) == 0)
+    cpu_c = t;
+
+  for (int s = 0; s < 4; ++s) {
+    if (sceKernelGetSocSensorTemperature(s, &t) == 0) {
+      soc_c = t;
+      break;
+    }
+  }
+
+  uint16_t raw = 0;
+  uint64_t chassis = 0;
+
+  if (sceKernelGetCurrentFanDuty(&raw, &chassis) == 0) {
+    int pct = (int)((raw * 100u + 512u) / 1024u);
+
+    if (pct > 100)
+      pct = 100;
+
+    fan_pct = pct;
+  }
+#endif
+}
+
+std::string api_info_json(int c) {
+  int cpu_c = -1, soc_c = -1, fan_pct = -1;
+
+  read_thermals(cpu_c, soc_c, fan_pct);
+
+  unsigned fan_target = 0, fan_stock = FAN_TARGET_STOCK;
+  std::string fan_err;
+
+  if (!read_fan_settings(fan_target, fan_stock, fan_err)) {
+    fan_target = (unsigned)config_integer("fan.target", 0);
+    fan_stock = (unsigned)config_integer("fan.stock", FAN_TARGET_STOCK);
+  }
+
+  const StorageReport st = collect_storage_report();
+  const process_info app = front_app();
+
+  json out;
+
+  out["name"] = DISPLAY_NAME;
+  out["version"] = version_name;
+  out["build"] = build_number;
+  out["fw"] = firmware_string();
+  out["ip"] = socket_ip(c);
+  out["uptime_s"] = uptime_ms() / 1000;
+  out["cpu_temp"] = cpu_c;
+  out["soc_temp"] = soc_c;
+  out["fan_pct"] = fan_pct;
+  out["fan_target"] = fan_target;
+  out["fan_stock"] = fan_stock;
+
+  out["storage"] = {
+      {"user_total", st.user_total},
+      {"user_free", st.user_free},
+      {"data_total", st.data_total},
+      {"data_free", st.data_free},
+      {"tmp_files", st.tmp_files},
+      {"log_files", st.log_files},
+      {"tmp_bytes", st.tmp_bytes},
+      {"has_db_backup", st.has_db_backup},
+      {"db_backup_size", st.db_backup_size},
+  };
+
+  out["app"] = {
+      {"pid", app.process_id},
+      {"tid", app.tid},
+      {"name", app.name},
+  };
+
+  json svcs = json::array();
+
+  for (const service_definition &s : service_payloads) {
+    svcs.push_back({
+        {"key", s.key},
+        {"file", s.file},
+        {"port", s.port},
+        {"enabled", config_enabled(std::string("services.") + s.key)},
+        {"running", find_proc_by_name(s.file) > 0},
+    });
+  }
+
+  out["services"] = svcs;
+
+  return out.dump();
+}
+
+std::string api_cheats_json() {
+  const process_info app = front_app();
+  const std::string blob = cheat_list_status();
+
+  json out;
+
+  out["tid"] = app.tid;
+  out["app_name"] = app.name;
+  out["items"] = json::array();
+
+  for (size_t pos = 0; pos < blob.size();) {
+    size_t nl = blob.find('\n', pos);
+    std::string line =
+        blob.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
+
+    pos = nl == std::string::npos ? blob.size() : nl + 1;
+
+    if (line.empty())
+      continue;
+
+    std::string fields[5];
+    size_t start = 0;
+    bool ok = true;
+
+    for (size_t f = 0; f < 4; ++f) {
+      size_t tab = line.find('\t', start);
+
+      if (tab == std::string::npos) {
+        ok = false;
+        break;
+      }
+
+      fields[f] = line.substr(start, tab - start);
+      start = tab + 1;
+    }
+
+    if (!ok)
+      continue;
+
+    fields[4] = line.substr(start);
+    out["items"].push_back({
+        {"index", (int)strtol(fields[0].c_str(), nullptr, 10)},
+        {"enabled", fields[1] == "1"},
+        {"name", fields[2]},
+        {"desc", fields[3]},
+        {"file", fields[4]},
+    });
+  }
+
+  return out.dump();
+}
+
+std::string api_plugins_json() {
+  const std::string xml = list_plugins();
+  tinyxml2::XMLDocument doc;
+  json out;
+
+  out["pid"] = -1;
+  out["tid"] = "";
+  out["items"] = json::array();
+
+  if (doc.Parse(xml.c_str(), xml.size()) != tinyxml2::XML_SUCCESS)
+    return out.dump();
+
+  auto *root = doc.FirstChildElement("plugins");
+
+  if (!root)
+    return out.dump();
+
+  out["pid"] = root->IntAttribute("pid", -1);
+  if (const char *tid = root->Attribute("title_id"))
+    out["tid"] = tid;
+
+  for (auto *el = root->FirstChildElement("plugin"); el;
+       el = el->NextSiblingElement("plugin")) {
+    const char *name = el->Attribute("name");
+    const char *path = el->Attribute("path");
+    const char *auto_titles = el->Attribute("auto_titles");
+
+    out["items"].push_back({
+        {"name", name ? name : ""},
+        {"path", path ? path : ""},
+        {"loaded", el->BoolAttribute("loaded", false)},
+        {"elf", el->BoolAttribute("elf", false)},
+        {"auto_all", el->BoolAttribute("auto_all", false)},
+        {"auto_titles", auto_titles ? auto_titles : ""},
+    });
+  }
+
+  return out.dump();
+}
+
+std::string api_payloads_json() {
+  const std::string xml = list_payloads();
+  tinyxml2::XMLDocument doc;
+  json out;
+
+  out["items"] = json::array();
+
+  if (doc.Parse(xml.c_str(), xml.size()) != tinyxml2::XML_SUCCESS)
+    return out.dump();
+
+  auto *root = doc.FirstChildElement("payloads");
+
+  if (!root)
+    return out.dump();
+
+  for (auto *el = root->FirstChildElement("payload"); el;
+       el = el->NextSiblingElement("payload")) {
+    const char *name = el->Attribute("name");
+    const char *path = el->Attribute("path");
+
+    out["items"].push_back({
+        {"name", name ? name : ""},
+        {"path", path ? path : ""},
+        {"running", el->BoolAttribute("running", false)},
+        {"autoload", el->BoolAttribute("autoload", false)},
+        {"pid", el->IntAttribute("pid", -1)},
+    });
+  }
+
+  return out.dump();
+}
+
+bool image_extension(const std::string &name) {
+  const std::string ext = file_extension(name);
+
+  return ext == ".jpg" || ext == ".jpeg" || ext == ".png";
+}
+
+void collect_shots_dir(const std::string &dir_path, const std::string &tid_hint,
+                       int depth, std::vector<ShotItem> &items) {
+  if (depth > 4 || items.size() >= 120)
+    return;
+
+  DIR *dir = opendir(dir_path.c_str());
+
+  if (!dir)
+    return;
+
+  while (struct dirent *entry = readdir(dir)) {
+    const std::string name = entry->d_name;
+
+    if (name == "." || name == "..")
+      continue;
+
+    const std::string full = dir_path + "/" + name;
+    struct stat st {};
+
+    if (lstat(full.c_str(), &st) != 0)
+      continue;
+
+    if (S_ISDIR(st.st_mode)) {
+      std::string next_tid = tid_hint;
+
+      if (name.rfind("CUSA", 0) == 0 || name.rfind("NPXS", 0) == 0)
+        next_tid = name;
+
+      collect_shots_dir(full, next_tid, depth + 1, items);
+      continue;
+    }
+
+    if (!S_ISREG(st.st_mode) || st.st_size <= 0 || !image_extension(name))
+      continue;
+
+    items.push_back({
+        full,
+        name,
+        tid_hint,
+        (uint64_t)st.st_size,
+        (int64_t)st.st_mtime,
+    });
+
+    if (items.size() >= 120)
+      break;
+  }
+
+  closedir(dir);
+}
+
+std::string api_screenshots_json() {
+  std::vector<ShotItem> items;
+
+  collect_shots_dir("/user/av_contents/photo", "", 0, items);
+  std::sort(items.begin(), items.end(), [](const ShotItem &a, const ShotItem &b) {
+    return a.mtime > b.mtime;
+  });
+
+  json out;
+
+  out["items"] = json::array();
+
+  for (const ShotItem &s : items) {
+    out["items"].push_back({
+        {"path", s.path},
+        {"name", s.name},
+        {"tid", s.tid},
+        {"size", s.size},
+        {"mtime", s.mtime},
+    });
+  }
+
+  return out.dump();
+}
+
+void serve_screenshot(int c, const std::string &query) {
+  const std::string path = query_param(query, "path");
+  const bool download = query_param(query, "dl") == "1";
+
+  if (!path.starts_with("/user/av_contents/photo/") ||
+      path.find("..") != std::string::npos ||
+      path.find('\0') != std::string::npos || !image_extension(path)) {
+    http_error(c, 403, "Invalid screenshot path");
+    return;
+  }
+
+  struct stat st {};
+
+  if (lstat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) ||
+      st.st_size <= 0 || st.st_size > 32 * 1024 * 1024) {
+    http_error(c, 404, "Screenshot not found");
+    return;
+  }
+
+  FILE *f = fopen(path.c_str(), "rb");
+
+  if (!f) {
+    http_error(c, 404, "Cannot open screenshot");
+    return;
+  }
+
+  const std::string ext = file_extension(path);
+  const char *ctype = ext == ".png" ? "image/png" : "image/jpeg";
+  const std::string fname = base_name(path);
+  char header[512];
+  int n = 0;
+
+  if (download)
+    n = snprintf(header, sizeof(header),
+                 "HTTP/1.1 200 OK\r\n"
+                 "Content-Type: %s\r\n"
+                 "Content-Length: %lld\r\n"
+                 "Content-Disposition: attachment; filename=\"%s\"\r\n"
+                 "Cache-Control: no-store\r\n"
+                 "Connection: close\r\n\r\n",
+                 ctype, (long long)st.st_size, fname.c_str());
+  else
+    n = snprintf(header, sizeof(header),
+                 "HTTP/1.1 200 OK\r\n"
+                 "Content-Type: %s\r\n"
+                 "Content-Length: %lld\r\n"
+                 "Cache-Control: no-store\r\n"
+                 "Connection: close\r\n\r\n",
+                 ctype, (long long)st.st_size);
+
+  send_all(c, header, (size_t)n);
+
+  char buf[32768];
+  size_t got;
+
+  while ((got = fread(buf, 1, sizeof(buf), f)) > 0) {
+    if (!send_all(c, buf, got))
+      break;
+  }
+
+  fclose(f);
+}
+
+void send_status_json(int c, bool ok, const std::string &message) {
+  json j;
+
+  j["status"] = ok ? "success" : "fail";
+  j["message"] = message;
+  http_send(c, ok ? 200 : 400, "application/json", j.dump());
+}
+} // namespace
+
 static bool handle_http(int c, Request &rq) {
   if (rq.method == "GET" && rq.path == "/") {
     http_send(c, 200, "text/html; charset=utf-8",
@@ -1056,6 +1531,36 @@ static bool handle_http(int c, Request &rq) {
 
   if (rq.path == "/state") {
     http_send(c, 200, "application/json", state_json());
+    return false;
+  }
+
+  if (rq.method == "GET" && rq.path == "/api/info") {
+    http_send(c, 200, "application/json", api_info_json(c));
+    return false;
+  }
+
+  if (rq.method == "GET" && rq.path == "/api/cheats") {
+    http_send(c, 200, "application/json", api_cheats_json());
+    return false;
+  }
+
+  if (rq.method == "GET" && rq.path == "/api/plugins") {
+    http_send(c, 200, "application/json", api_plugins_json());
+    return false;
+  }
+
+  if (rq.method == "GET" && rq.path == "/api/payloads") {
+    http_send(c, 200, "application/json", api_payloads_json());
+    return false;
+  }
+
+  if (rq.method == "GET" && rq.path == "/api/screenshots") {
+    http_send(c, 200, "application/json", api_screenshots_json());
+    return false;
+  }
+
+  if (rq.method == "GET" && rq.path == "/api/screenshot") {
+    serve_screenshot(c, rq.query);
     return false;
   }
 
@@ -1118,6 +1623,137 @@ static bool handle_http(int c, Request &rq) {
     else
       http_error(c, 400, message);
 
+    return false;
+  } else if (rq.path == "/api/fan") {
+    read_body(c, rq, 4096);
+    json body = json::parse(rq.body, nullptr, false);
+
+    if (body.is_discarded() || !body.contains("target")) {
+      send_status_json(c, false, "Expected JSON {\"target\": 50..95 or 0}");
+      return false;
+    }
+
+    int requested = body.value("target", 0);
+    unsigned target = requested == 0
+                          ? (unsigned)config_integer("fan.stock", FAN_TARGET_STOCK)
+                          : (unsigned)requested;
+
+    if (target < FAN_TARGET_MIN || target > FAN_TARGET_MAX)
+      target = FAN_TARGET_STOCK;
+
+    std::string err;
+
+    if (set_fan_target(target, err))
+      send_status_json(c, true, "Fan target set to " + std::to_string(target) + " C");
+    else
+      send_status_json(c, false, err);
+
+    return false;
+  } else if (rq.path == "/api/cheats/toggle") {
+    read_body(c, rq, 4096);
+    json body = json::parse(rq.body, nullptr, false);
+    int idx = body.is_discarded() ? -1 : body.value("index", -1);
+
+    if (idx < 0) {
+      send_status_json(c, false, "Expected cheat index");
+      return false;
+    }
+
+    bool ok = toggle_cheat((size_t)idx);
+
+    send_status_json(c, ok, ok ? "Cheat toggled" : "Failed to toggle cheat");
+    return false;
+  } else if (rq.path == "/api/cheats/download") {
+    read_body(c, rq, 4096);
+    json body = json::parse(rq.body, nullptr, false);
+    int src = body.is_discarded() ? 0 : body.value("source", 0);
+    std::string tid = body.is_discarded() ? "" : body.value("tid", "");
+    bool ok = download_cheats(src, tid, false);
+
+    send_status_json(c, ok,
+                     ok ? "Cheat download started" : "Could not start cheat download");
+    return false;
+  } else if (rq.path == "/api/plugins/toggle") {
+    read_body(c, rq, 4096);
+    json body = json::parse(rq.body, nullptr, false);
+    std::string path = body.is_discarded() ? "" : body.value("path", "");
+    bool enabled = !body.is_discarded() && body.value("enabled", true);
+    std::string msg;
+    bool ok = !path.empty() && set_plugin(-1, path, enabled, msg);
+
+    send_status_json(c, ok, msg.empty() ? (ok ? "Updated" : "Failed") : msg);
+    return false;
+  } else if (rq.path == "/api/payloads/launch") {
+    read_body(c, rq, 4096);
+    json body = json::parse(rq.body, nullptr, false);
+    std::string name = body.is_discarded() ? "" : body.value("name", "");
+    std::string path = body.is_discarded() ? "" : body.value("path", "");
+    std::string msg;
+    bool ok = !name.empty() && !path.empty() && launch_payload(name, path, msg);
+
+    send_status_json(c, ok, msg.empty() ? (ok ? "Launched" : "Failed") : msg);
+    return false;
+  } else if (rq.path == "/api/tools/cleanup") {
+    std::string msg;
+    bool ok = cleanup_storage(msg);
+
+    send_status_json(c, ok, msg);
+    return false;
+  } else if (rq.path == "/api/tools/backup-db") {
+    std::string msg;
+    bool ok = backup_app_db(msg);
+
+    send_status_json(c, ok, msg);
+    return false;
+  } else if (rq.path == "/api/tools/revive-services") {
+    std::string msg;
+    bool ok = tools_revive_services(msg);
+
+    send_status_json(c, ok, msg);
+    return false;
+  } else if (rq.path == "/api/action") {
+    read_body(c, rq, 4096);
+    json body = json::parse(rq.body, nullptr, false);
+    std::string act = body.is_discarded() ? "" : body.value("action", "");
+    std::string msg;
+
+    if (act == "close_app") {
+      const process_info app = front_app();
+
+      if (app.process_id <= 0) {
+        send_status_json(c, false, "No foreground game is running");
+      } else {
+        int rc = sceLncUtilKillApp((uint32_t)app.app_id);
+
+        send_status_json(c, rc >= 0,
+                         rc >= 0 ? "Foreground game closed"
+                                 : "Failed to close game");
+      }
+      return false;
+    }
+
+    if (act == "sync_clock") {
+      bool ok = sync_clock(msg);
+
+      send_status_json(c, ok, msg.empty() ? (ok ? "Clock synced" : "Sync failed") : msg);
+      return false;
+    }
+
+    if (act == "reload_shellui" || act == "restart_daemon") {
+      bool is_daemon = (act == "restart_daemon");
+
+      if (!restart_allowed(is_daemon, msg)) {
+        send_status_json(c, false, msg);
+        return false;
+      }
+
+      send_status_json(c, true, msg);
+      close(c);
+      restart_now(is_daemon);
+      return false;
+    }
+
+    send_status_json(c, false, "Unknown action");
     return false;
   } else {
     http_send(c, 404, "text/plain", "not found");
