@@ -1198,8 +1198,8 @@ std::string api_info_json(int c) {
   json out;
 
   out["name"] = DISPLAY_NAME;
-  out["version"] = version_name;
-  out["build"] = build_number;
+  out["version"] = std::string(version_name);
+  out["build"] = std::string(build_number);
   out["fw"] = firmware_string();
   out["ip"] = socket_ip(c);
   out["uptime_s"] = uptime_ms() / 1000;
