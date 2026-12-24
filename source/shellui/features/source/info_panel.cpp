@@ -297,32 +297,6 @@ void find_labels(MonoObject *panel) {
   }
 }
 
-void style_panel_card(MonoObject *panel, bool visible) {
-  if (!panel)
-    return;
-
-  MonoClass *klass = mono_object_get_class(panel);
-
-  if (property_accessor(klass, "BackgroundVisibility", true))
-    Set_Property(klass, panel, "BackgroundVisibility", visible);
-
-  if (!visible)
-    return;
-
-  if (property_accessor(klass, "BackgroundStyle", true))
-    Set_Property(klass, panel, "BackgroundStyle", 1);
-
-  if (property_accessor(klass, "BackgroundOpacity", true))
-    Set_Property(klass, panel, "BackgroundOpacity", 0.88f);
-
-  if (property_accessor(klass, "BackgroundColor", true)) {
-    MonoObject *bg = create_ui_color(0.03f, 0.04f, 0.07f, 0.88f);
-
-    if (bg)
-      Set_Property_Invoke(klass, panel, "BackgroundColor", bg);
-  }
-}
-
 void tint_panel_label(PanelLabel &slot, float r, float g, float b) {
   MonoObject *widget = handle_target(slot.widget);
 
@@ -344,37 +318,31 @@ void tint_panel_label(PanelLabel &slot, float r, float g, float b) {
 #include "shellui_hooks.h"
 
 namespace {
-std::string devkit_thermal_line() {
-  int cpu = 0, soc = 0;
+std::string cached_thermal_line(bool refresh) {
+  static std::string cached;
+
+  if (!refresh)
+    return cached;
+
+  int cpu = 0;
   bool has_cpu = api->cpu_temperature && !api->cpu_temperature(&cpu);
-  bool has_soc = false;
-
-  for (int s = 0; s < 4; ++s) {
-    if (api->soc_temperature && !api->soc_temperature(s, &soc)) {
-      has_soc = true;
-      break;
-    }
-  }
-
   uint16_t raw = 0;
   uint64_t chassis = 0;
   bool has_fan = sceKernelGetCurrentFanDuty &&
                  sceKernelGetCurrentFanDuty(&raw, &chassis) == 0;
 
-  if (!has_cpu && !has_soc && !has_fan)
-    return "";
+  if (!has_cpu && !has_fan) {
+    cached.clear();
+    return cached;
+  }
 
-  char buf[96]{};
+  char buf[64]{};
   int pos = 0;
 
   pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "\n");
 
   if (has_cpu)
     pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "CPU: %dC", cpu);
-
-  if (has_soc)
-    pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "%sSoC: %dC",
-                    has_cpu ? "  |  " : "", soc);
 
   if (has_fan) {
     int pct = (int)((raw * 100u + 512u) / 1024u);
@@ -383,10 +351,11 @@ std::string devkit_thermal_line() {
       pct = 100;
 
     snprintf(buf + pos, sizeof(buf) - (size_t)pos, "%sFan: %d%%",
-             (has_cpu || has_soc) ? "  |  " : "", pct);
+             has_cpu ? "  |  " : "", pct);
   }
 
-  return buf;
+  cached = buf;
+  return cached;
 }
 
 void show_info_panel() {
@@ -434,11 +403,8 @@ void show_info_panel() {
     }
 
     Set_Property<bool>(mono_object_get_class(panel), panel, "Visible", true);
-    style_panel_card(panel, true);
     find_labels(panel);
     tint_panel_label(info_label, 1.0f, 0.84f, 0.0f);
-    tint_panel_label(network_label, 0.96f, 0.97f, 0.99f);
-    tint_panel_label(system_label, 0.90f, 0.93f, 0.97f);
   }
 
   bool refresh = (panel_frames++ % kStatusFrames) == 0;
@@ -449,12 +415,10 @@ void show_info_panel() {
     if (!info_label.widget || !network_label.widget || !system_label.widget) {
       find_labels(handle_target(panel_handle));
       tint_panel_label(info_label, 1.0f, 0.84f, 0.0f);
-      tint_panel_label(network_label, 0.96f, 0.97f, 0.99f);
-      tint_panel_label(system_label, 0.90f, 0.93f, 0.97f);
     }
   }
 
-  update_label(info_label, kInfoSection, refresh, devkit_thermal_line());
+  update_label(info_label, kInfoSection, refresh, cached_thermal_line(refresh));
   update_label(network_label, kNetworkSection, refresh);
   hide_label(model_label);
   update_label(system_label, kSystemSection, refresh,
@@ -478,11 +442,9 @@ void hide_info_panel() {
   if (timer.get())
     call_method(timer.get(), "Stop", 0);
 
-  if (panel.get()) {
-    style_panel_card(panel.get(), false);
+  if (panel.get())
     Set_Property<bool>(mono_object_get_class(panel.get()), panel.get(),
                        "Visible", false);
-  }
 }
 
 #endif
