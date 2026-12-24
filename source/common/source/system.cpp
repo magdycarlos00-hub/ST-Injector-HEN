@@ -520,8 +520,7 @@ int notify(const char *format, ...) {
   view["icon"] = {{"type", "Url"},
                   {"parameters", {{"url", ICONS_DIR "logo.png"}}}};
   view["message"]["body"] = message;
-  view["subMessage"]["body"] =
-      std::string(NAME_SYM " ") + version_name + " by ItsJokerZz";
+  view["subMessage"]["body"] = std::string(DISPLAY_NAME " ") + version_name;
 
   if (action_uri) {
     json &action = view["actions"].emplace_back();

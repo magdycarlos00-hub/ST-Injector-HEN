@@ -323,16 +323,8 @@ inline constexpr ToolboxItem toolbox_items[] = {
      "The console's own debug settings", "wrench"},
     {"", "id_button_update_toolbox", "Update " NAME_SYM, "button",
      "Checks for and installs updates", "update"},
-    {"", "id_credits", "About", "setting_list", "Version, credits and support",
-     "about"},
-    {"id_credits", "id_about_credits", "Credits", "setting_list",
-     "The people behind " DISPLAY_NAME, nullptr},
-    {"id_credits", "id_about_testers", "Testers", "setting_list",
-     "The people who tested " DISPLAY_NAME, nullptr},
-    {"id_credits", "id_about_references", "References", "setting_list",
-     "The projects " DISPLAY_NAME " builds on", nullptr},
-    {"id_credits", "id_qr_support", "Support", "setting_list",
-     "Donate, report issues, hang out", nullptr},
+    {"", "id_credits", "About " DISPLAY_NAME, "setting_list",
+     "Version and build info", "about"},
 };
 
 constexpr bool same(const char *a, const char *b) {
