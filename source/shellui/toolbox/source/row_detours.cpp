@@ -421,12 +421,12 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     int32_t source = (int32_t)number_setting(SHELLUI_NUMBER_CHEAT_SOURCE);
 
     if (!ipc_send(ACTION, {(int32_t)ACTION_CHEAT_DOWNLOAD, source}))
-      notify("The cheat download could not start");
+      notify("Cheat download failed to start");
   } else if (id == "id_dl_all_cheats") {
     int32_t source = (int32_t)number_setting(SHELLUI_NUMBER_CHEAT_SOURCE);
 
     if (!ipc_send(ACTION, {(int32_t)ACTION_CHEAT_DOWNLOAD_ALL, source}))
-      notify("The cheat download could not start");
+      notify("Cheat download failed to start");
   } else if (id == "id_clear_pkg_queue") {
     ipc_send(ACTION, {(int32_t)ACTION_PKG_QUEUE_REMOVE});
     queue_page_refresh(element, "pkg_queue");
@@ -437,10 +437,10 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     int32_t index = atoi(id.c_str() + strlen(kCheatPrefix));
 
     if (!ipc_send(ACTION, {(int32_t)ACTION_CHEAT_TOGGLE, index}))
-      notify("That cheat could not be applied");
+      notify("Could not apply cheat");
   } else if (id == "id_close_app") {
     if (!ipc_send(EXIT_APP, {}))
-      notify("There is no running app to close");
+      notify("No game is running");
   } else if (id == "id_restart_shellui") {
     ipc_send(ACTION, {(int32_t)ACTION_RESTART_SHELLUI});
   } else if (id == "id_restart_daemon") {
@@ -451,10 +451,10 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
     int stock = config_integer("fan.stock", 0);
 
     if (stock < FAN_TARGET_MIN || stock > FAN_TARGET_MAX) {
-      notify("The stock fan target is not known yet");
+      notify("Default fan temp not ready yet");
     } else {
       ipc_send(SET_SETTING, {"fan.target", (int32_t)stock});
-      notify("Fan target reset to %d C", stock);
+      notify("Fan reset to %d C", stock);
     }
   } else if (int number = number_setting_index(id); number >= 0) {
     save_number_setting(number, list_choice(value));
@@ -537,7 +537,7 @@ int on_press_detour(MonoObject *Instance, MonoObject *element, MonoObject *e) {
               int pid = app_pid();
 
               if (pid <= 0) {
-                notify("Please launch an application first!");
+                notify("Open a game first!");
                 return OnPress_orig(Instance, element, e);
               }
 

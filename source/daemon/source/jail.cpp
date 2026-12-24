@@ -135,14 +135,14 @@ void unjail_app(pid_t override_pid, bool announce) {
     hen_log(WARN, "[Jail] No foreground application process found");
 
     if (announce)
-      notify("No foreground application found to unjail");
+      notify("No game is running");
 
     return;
   }
 
   if (saved_jail_creds.count(app.process_id)) {
     if (announce)
-      notify("[%s] Already unjailed (PID %d)", app.tid.c_str(), app.process_id);
+      notify("%s is already unlocked", app.tid.c_str());
 
     return;
   }
@@ -154,7 +154,7 @@ void unjail_app(pid_t override_pid, bool announce) {
             app.process_id);
 
     if (announce)
-      notify("Could not unjail %s (PID %d)", app.tid.c_str(), app.process_id);
+      notify("Could not unlock %s", app.tid.c_str());
 
     return;
   }
@@ -164,7 +164,7 @@ void unjail_app(pid_t override_pid, bool announce) {
           (int)app.process_id);
 
   if (announce)
-    notify("[%s] Un-jailed (PID %d)", app.tid.c_str(), app.process_id);
+    notify("Unlocked %s", app.tid.c_str());
 }
 
 void rejail_app(pid_t override_pid, bool announce) {
@@ -176,7 +176,7 @@ void rejail_app(pid_t override_pid, bool announce) {
     hen_log(WARN, "[Jail] No foreground application process found");
 
     if (announce)
-      notify("No foreground application found to rejail");
+      notify("No game is running");
 
     return;
   }
@@ -187,8 +187,7 @@ void rejail_app(pid_t override_pid, bool announce) {
     hen_log(WARN, "[Jail] PID %d has no saved jail state", app.process_id);
 
     if (announce)
-      notify("[%s] No saved jail state (PID %d)", app.tid.c_str(),
-             app.process_id);
+      notify("%s has no saved lock state", app.tid.c_str());
 
     return;
   }
@@ -200,7 +199,7 @@ void rejail_app(pid_t override_pid, bool announce) {
             app.process_id);
 
     if (announce)
-      notify("Could not restore credentials for PID %d", app.process_id);
+      notify("Could not restore lock for %s", app.tid.c_str());
 
     return;
   }
@@ -209,7 +208,7 @@ void rejail_app(pid_t override_pid, bool announce) {
           (int)app.process_id);
 
   if (announce)
-    notify("[%s] Re-jailed (PID %d)", app.tid.c_str(), app.process_id);
+    notify("Locked %s", app.tid.c_str());
 
   release_creds(old_creds);
   saved_jail_creds.erase(saved);

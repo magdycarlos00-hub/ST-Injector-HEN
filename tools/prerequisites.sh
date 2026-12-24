@@ -378,6 +378,80 @@ local_revision() {
     } 2> /dev/null | sha256sum | cut -c1-12
 }
 
+patch_service_notifications() {
+    local dir="$1"
+    python3 - "$dir" <<'PYEOF'
+import os, re, sys
+
+root = sys.argv[1]
+icon_uri = "file:///user/data/STInjector/assets/icons/logo_small.png"
+
+new_struct = """typedef struct notify_request {
+  int type;
+  int req_id;
+  int priority;
+  int msg_id;
+  int target_id;
+  int user_id;
+  int unk1;
+  int unk2;
+  int app_id;
+  int error_num;
+  int unk3;
+  unsigned char use_icon_uri;
+  char message[1024];
+  char icon_uri[1024];
+  char reserved[1024];
+} notify_request_t;"""
+
+for r, _, files in os.walk(root):
+    if ".git" in r.split(os.sep):
+        continue
+    for fn in files:
+        if not fn.endswith((".c", ".cpp", ".h")):
+            continue
+        p = os.path.join(r, fn)
+        txt = open(p, "r", encoding="utf-8", errors="replace").read()
+        orig = txt
+
+        txt = re.sub(
+            r"typedef\s+struct\s+notify_request\s*\{[^}]*char\s+useless1?\s*\[\s*45\s*\]\s*;[^}]*\}\s*notify_request_t\s*;",
+            new_struct,
+            txt,
+            flags=re.S,
+        )
+        if "req.use_icon_uri = 1;" not in txt:
+            txt = re.sub(
+                r"((?:bzero\s*\(\s*&req\s*,\s*sizeof\s*\(?req\)?\s*\)|notify_request_t\s+req\s*=\s*\{0\})\s*;)",
+                f'\\1\n  req.target_id = -1;\n  req.use_icon_uri = 1;\n  strncpy(req.icon_uri, "{icon_uri}", sizeof(req.icon_uri) - 1);',
+                txt,
+            )
+        txt = txt.replace(
+            'notify("Serving BIN loader server on %s:%u (%s)", address, port, name);',
+            'notify("BIN Loader Ready (%s:%u)", address, port);',
+        )
+        txt = txt.replace(
+            'notify("Serving FTP on %s:%d (%s)", ip, port, ifa->ifa_name);',
+            'notify("FTP Server Ready (%s:%d)", ip, port);',
+        )
+        txt = txt.replace(
+            'notify("Serving /dev/klog on %s:%d (%s)", ip, port, ifname);',
+            'notify("Klog Server Ready (%s:%d)", ip, port);',
+        )
+        txt = txt.replace(
+            'notify("Serving shell on %s:%d (%s)", ip, port, ifname);',
+            'notify("Shell Server Ready (%s:%d)", ip, port);',
+        )
+        txt = txt.replace("Serving Discord RPC on %s", "Discord RPC Ready (%s)")
+        txt = txt.replace("Serving GDB on %s", "GDB Server Ready (%s)")
+        if fn == "main.c" and ("Serving /dev/klog" in orig or "klogsrv" in root):
+            txt = txt.replace("int notify_user = 1;", "int notify_user = 0;")
+
+        if txt != orig:
+            open(p, "w", encoding="utf-8", newline="\n").write(txt)
+PYEOF
+}
+
 make_service() (
     name="$1"; url="$2"; makefile="$3"; goal="$4"; destination="$PWD/$5"; source_dir="$6"; deps_mode="$7"
     temp_dir="$(mktemp -d)" || exit 1
@@ -395,6 +469,11 @@ make_service() (
         log_error "Could not download $url"
         exit 1
     fi
+
+    if [ -n "$deps_mode" ] || [ -d "$DEPS/elfldr" ]; then
+        patch_service_notifications "$DEPS/elfldr"
+    fi
+    patch_service_notifications "$temp_dir/source"
 
     make_env=()
     make_args=()
@@ -470,6 +549,7 @@ build_elfldr() {
     elfldr_dir="$(cd "${ELFLDR_DIR:-$DEPS/elfldr}" && pwd)" || return 1
     ptrace_dir="$(cd "${PTRACE_DIR:-$DEPS/lib-ptrace}" && pwd)" || return 1
     make_log="$(mktemp)" || return 1
+    patch_service_notifications "$elfldr_dir"
 
     if (( FORCE )) && [ -z "${ELFLDR_DIR-}" ]; then
         rm -rf -- "$elfldr_dir/build/$console"

@@ -1001,7 +1001,7 @@ bool toggle_cheat(size_t index) {
 
   if (tid != target_tid || target_pid <= 0 || kill(target_pid, 0) != 0) {
     hen_log(WARN, "[Cheats] %s is not mapped yet", tid.c_str());
-    notify("Is still reading %s, try again in a moment", tid.c_str());
+    notify("Loading game memory, try again");
     return false;
   }
 
@@ -1031,7 +1031,7 @@ bool toggle_cheat(size_t index) {
       hen_log(FAIL, "[Cheats] No module base for %s, refusing to patch %s",
               entry.module.empty() ? "the executable" : entry.module.c_str(),
               entry.name.c_str());
-      notify("Could not locate %s in memory", tid.c_str());
+      notify("Game not ready for cheats yet");
       pt_detach(pid, 0);
 
       return false;
@@ -1221,12 +1221,10 @@ static void *cheat_download_thread(void *) {
 
   if (everything) {
     tid = "every title";
-    notify("Is downloading every %s cheat; this takes a few "
-           "minutes",
-           name);
+    notify("Downloading all %s cheats...", name);
   } else if (no_game(tid)) {
     hen_log(WARN, "[Cheats] Download from %s needs a running game", name);
-    notify("Needs a game running to find its cheats");
+    notify("Open a game first to download cheats");
     download_running = false;
     return nullptr;
   }
@@ -1242,16 +1240,13 @@ static void *cheat_download_thread(void *) {
     std::lock_guard<std::mutex> guard(cheat_lock);
 
     if (!everything && tid == loaded_tid && !usable && skipped_files)
-      notify("Found cheats for %s, but none for version %s", tid.c_str(),
-             loaded_version.c_str());
+      notify("No cheats for version %s", loaded_version.c_str());
     else
-      notify("Downloaded %d cheat file(s) for %s", taken, tid.c_str());
+      notify("Downloaded %d cheat(s) for %s", taken, tid.c_str());
   } else if (taken < 0) {
-    notify("Could not reach %s for cheats; check the "
-           "network",
-           name);
+    notify("Cheat download failed. Check network");
   } else {
-    notify("Found no %s cheats for %s", name, tid.c_str());
+    notify("No %s cheats for %s", name, tid.c_str());
   }
 
   hen_log(INFO, "[Cheats] Fetched %d file(s) for %s from %s", taken,

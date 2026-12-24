@@ -598,7 +598,7 @@ bool set_payload_running(const std::string &name, int wanted,
     }
 
     hen_log(INFO, "[Payload] %s ran and exited", name.c_str());
-    notify("%s ran and finished", name.c_str());
+    notify("Payload done: %s", name.c_str());
     message = "0";
     break;
   }

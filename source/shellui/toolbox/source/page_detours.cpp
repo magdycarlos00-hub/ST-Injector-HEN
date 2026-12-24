@@ -709,7 +709,7 @@ static bool route_boot(MonoString *uri, int opt,
                        MonoString *titleIdForBootAction) {
   if (uri && Mono_to_String(uri).find("nexhenClose=1") != std::string::npos) {
     if (!ipc_send(EXIT_APP, {}))
-      notify("There is no running app to close");
+      notify("No game is running");
 
     return true;
   }

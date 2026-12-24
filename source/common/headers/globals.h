@@ -27,7 +27,7 @@ along with this program; see the file COPYING. If not, see
 
 #define PLATFORM_NAME "PS4"
 
-#define NAME_SYM DISPLAY_NAME ""
+#define NAME_SYM DISPLAY_NAME
 
 #define FAN_TARGET_MIN 50u
 #define FAN_TARGET_MAX 95u

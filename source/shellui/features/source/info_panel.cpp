@@ -105,8 +105,7 @@ std::vector<std::string> info_rows(int section, const std::string &native) {
     std::string value = info_value(kind, native);
 
     if (!value.empty())
-      lines.push_back(std::string(info_fields[kind].label) +
-                      (kind == kHenVersion ? " " : ": ") + value);
+      lines.push_back(std::string(info_fields[kind].label) + ": " + value);
   }
 
   return lines;

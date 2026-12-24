@@ -890,9 +890,7 @@ static bool entry_allowed(const process_info &game,
           "loaded at its entry; they load after start-up for this game until "
           "a plugin file changes",
           game.tid.c_str(), guard.quick);
-  notify("%s kept restarting with its plugins loaded at start-up; they now "
-         "load a moment later",
-         game.tid.c_str());
+  notify("%s plugins delayed for stability", game.tid.c_str());
 
   return false;
 }

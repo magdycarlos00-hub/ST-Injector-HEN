@@ -484,10 +484,10 @@ static void *update_thread(void *) {
   std::string message;
 
   hen_log(INFO, "[Update] Downloading %s", url.c_str());
-  notify("Downloading the latest " NAME_SYM "...");
+  notify("Downloading ST Injector update...");
 
   if (!download_to(url.c_str(), UPDATE_FILE ".tmp")) {
-    notify("The update download failed");
+    notify("Update download failed");
   } else if (!apply_update(UPDATE_FILE ".tmp", message)) {
     hen_log(INFO, "[Update] %s", message.c_str());
     notify("%s", message.c_str());
@@ -564,7 +564,7 @@ static void *update_check_thread(void *) {
 
   hen_log(PASS, "[Update] %s is available, running %s",
           release_text(latest).c_str(), release_text(running).c_str());
-  notify(NAME_SYM " %s is available. Update it from the toolbox",
+  notify("ST Injector %s update available",
          release_text(latest).c_str());
 
   return nullptr;
